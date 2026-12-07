@@ -33,3 +33,23 @@ The backend exposes `/health/live` for process liveness and `/health/ready` for 
 Start-With-Staging-Photos.cmd starts the same disposable shop with the existing Cloudinary product uploader. Use only the dedicated staging account and synthetic catalogue photos. The launcher uses the three CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET settings from the process environment or requests missing values with hidden input. It forwards them only to the application backend among the services and build commands it starts. The normal Preview-Staging.cmd keeps media disabled by default.
 
 Select a saved product under Admin → Products, then use **Product photographs → Choose product photos**. Remove uploaded test photos in this same panel before stopping the disposable preview. Stopping removes local product records while Cloudinary assets persist independently.
+
+## Render staging verification · 7 December 2026
+
+The initial Blueprint sync used staging/render-checkout at 58370d3. It creates an isolated free PostgreSQL 17 database and a free Node web service. Render's free database expires after 30 days and has no managed backups. Use synthetic data only. Move to durable storage and prove restore before launch.
+
+Local evidence from the isolated deployment rehearsal includes eight migrations, Prisma generation, both builds, lint, four unit tests, and integration tests with simulated payment and messaging providers. The launcher returned HTTP 200 for /backend/health/ready, /login, /admin/login and /admin/payments. Wrong-role sign-ins issued no cookies. The customer received HTTP 403 for payment settings. The admin saw checkout disabled by default.
+
+Use admin@example.invalid at /admin/login and shopper@example.invalid at /login. In Render, open the web service's Environment section for STAGING_ADMIN_PASSWORD and STAGING_SHOPPER_PASSWORD. The launcher uses them only on initial account creation. Use separate browser profiles to keep both signed in. Add a synthetic product and variant under Products before shopping.
+
+### Stripe test setup
+
+In the web service's Environment section set STRIPE_SECRET_KEY (test only) and STRIPE_WEBHOOK_SECRET for the sandbox endpoint at /backend/api/staging/stripe/webhook on the service's HTTPS origin. Subscribe to checkout.session.completed, checkout.session.expired, refund.created, refund.updated and refund.failed. Redeploy, then use Admin → Payments to verify the matching Stripe account ID and enable sandbox checkout. Keep bank details in Stripe. Only the seeded shopper can check out. Provider verification still requires actual sandbox payments, signed callbacks, retries, refunds and an eligible Apple Pay device.
+
+### Business decisions pending
+
+Keep delivery rates per emirate, cutoffs, weekend and holiday service, wrapping fees, VAT treatment, returns, cancellations and refund terms pending until approved. Obtain courier quotes and accountant confirmation before opening checkout to customers.
+
+### Hosted evidence
+
+Render applied all eight migrations. At https://loop-n-looom-staging.onrender.com/ the shop rendered, /backend/health/ready returned OK, both sign-in pages showed distinct forms, and /admin/payments required administrator sign-in in a signed-out browser. Hosted authenticated transactions remain unverified. The initial Render install flagged 12 dependency findings in each package. Updated lockfiles, Next.js 16.5.1, React 19.2.9 and an Effect 3.22.6 override for Prisma config reduced both local npm audit reports to zero. Both builds, ESLint, four unit tests and simulated provider integration checks passed again.
