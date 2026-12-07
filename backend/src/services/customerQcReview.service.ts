@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "../generated/prisma/client";
 import { prisma } from "../lib/prisma";
+import { protectedQcPhotoUrl } from "./privateQcMedia.service";
 import type { CustomerQcReviewInput } from "../validators/customerQcReview";
 
 export class CustomerQcReviewError extends Error {
@@ -21,6 +22,10 @@ export async function qcPhotoFingerprint(
     select: { id: true, url: true, caption: true },
     orderBy: { id: "asc" },
   });
+  return fingerprintPhotos(photos);
+}
+
+export function fingerprintPhotos(photos: ReadonlyArray<{ id: string; url: string; caption: string | null }>) {
   if (photos.length === 0) return null;
   for (const photo of photos) {
     try {
@@ -31,7 +36,7 @@ export async function qcPhotoFingerprint(
     }
   }
   return createHash("sha256")
-    .update(JSON.stringify(photos.map(({ id, url, caption }) => [id, url, caption])))
+    .update(JSON.stringify([...photos].sort((a, b) => a.id.localeCompare(b.id)).map(({ id, url, caption }) => [id, url, caption])))
     .digest("hex");
 }
 
@@ -58,9 +63,20 @@ export async function submitCustomerQcReview(
     if (order.qcStatus === "CHANGES_REQUESTED") {
       throw new CustomerQcReviewError("Please wait for updated quality-check images from the studio.", 409);
     }
+    // Never approve legacy external photos: they cannot be verified as privately delivered.
+    const candidatePhotos = await tx.orderMedia.findMany({
+      where:{orderId,type:"QUALITY_CHECK_PHOTO"},
+      select:{id:true,publicId:true,url:true},
+    });
+    if (candidatePhotos.some(photo => !protectedQcPhotoUrl(orderId,photo,"customer"))) {
+      throw new CustomerQcReviewError("Legacy QC photo links must be replaced with private uploads before approval.",409);
+    }
     const photoFingerprint = await qcPhotoFingerprint(tx, orderId);
     if (!photoFingerprint) {
       throw new CustomerQcReviewError("At least one viewable HTTPS quality-check image is required.", 409);
+    }
+    if (photoFingerprint !== input.photoFingerprint) {
+      throw new CustomerQcReviewError("The photos changed. Refresh the order and review the updated photos.", 409);
     }
     const reviewedAt = new Date();
     const updated = await tx.order.updateMany({

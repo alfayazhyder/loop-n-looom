@@ -1,87 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
 import WishlistButton from "@/components/wishlist/WishlistButton";
 import ProductReviews from "@/components/reviews/ProductReviews";
 
-import { apiJson, apiRequest } from "@/lib/api";
+import { apiJson } from "@/lib/api";
 
-import {
-  normalizeProduct,
-  type CatalogProduct,
-} from "@/lib/catalog";
+import type { CatalogProduct } from "@/lib/catalog";
 
-export default function ProductDetail({
-  slug,
-}: {
-  slug: string;
-}) {
+export default function ProductDetail({ product }: { product: CatalogProduct }) {
   const router = useRouter();
-
-  const [product, setProduct] =
-    useState<CatalogProduct | null>(null);
-
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [quantity, setQuantity] = useState(1);
 
-  const [variantId, setVariantId] = useState("");
+  const [variantId, setVariantId] = useState(product.variants[0]?.id ?? "");
   const [imageIndex, setImageIndex] = useState(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function load() {
-      setLoading(true);
-
-      try {
-        const result = await apiRequest<unknown>(
-          `/api/products/${encodeURIComponent(slug)}`,
-          {
-            signal: controller.signal,
-          },
-        );
-
-        if (controller.signal.aborted) return;
-
-        const next = normalizeProduct(result);
-
-        setProduct(next);
-        setVariantId(next?.variants[0]?.id ?? "");
-        setImageIndex(0);
-      } catch (error) {
-        if (controller.signal.aborted) return;
-
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Unable to load product.",
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void load();
-
-    return () => controller.abort();
-  }, [slug]);
-
-  const variant = product?.variants.find(
+  const variant = product.variants.find(
     (item) => item.id === variantId,
   );
 
   const price =
-    variant?.price ?? product?.price ?? 0;
+    variant?.price ?? product.price ?? 0;
 
   const soldOut =
-    product?.fulfillmentType === "READY_STOCK" &&
+    product.fulfillmentType === "READY_STOCK" &&
     (
       product.variants.length === 0 ||
       !variant ||
@@ -89,13 +36,13 @@ export default function ProductDetail({
     );
 
   const maxQuantity =
-    product?.fulfillmentType === "READY_STOCK" &&
+    product.fulfillmentType === "READY_STOCK" &&
     variant
       ? Math.max(1, Math.min(20, variant.stockQuantity))
       : 20;
 
   async function addToCart() {
-    if (!product || busy || soldOut) return;
+    if (busy || soldOut) return;
 
     setBusy(true);
     setMessage("");
@@ -133,22 +80,6 @@ export default function ProductDetail({
           ← Back to shop
         </Link>
 
-        {loading && (
-          <p role="status" className="mt-12">
-            Loading this creation...
-          </p>
-        )}
-
-        {!loading && !product && (
-          <div className="mt-10 rounded-3xl bg-white p-10">
-            <h1 className="text-3xl">
-              Product unavailable
-            </h1>
-            <p className="mt-4">{message}</p>
-          </div>
-        )}
-
-        {!loading && product && (
           <div className="mt-10 grid items-start gap-10 lg:grid-cols-2">
             <div>
               <div className="aspect-[4/5] overflow-hidden rounded-[2.5rem] border border-[#EADFD8] bg-[#F8F2EC]">
@@ -315,8 +246,7 @@ export default function ProductDetail({
               )}
             </div>
           </div>
-        )}
-        {!loading && product && <ProductReviews slug={slug} />}
+        <ProductReviews slug={product.slug} />
       </div>
     </section>
   );

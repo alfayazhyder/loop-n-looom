@@ -1,0 +1,61 @@
+name: Verify application
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: loop_n_looom_stage
+          POSTGRES_USER: ci_fixture
+          POSTGRES_PASSWORD: temporary_ci_fixture
+        ports:
+          - 127.0.0.1:59276:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_fixture -d loop_n_looom_stage"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://ci_fixture:temporary_ci_fixture@127.0.0.1:59276/loop_n_looom_stage
+      NODE_ENV: test
+      FRONTEND_URL: http://127.0.0.1:3000
+      BIND_HOST: 127.0.0.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Generate ephemeral signing keys
+        run: |
+          echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - run: npm run db:migrate
+      - run: npm run build
+      - run: npm test
+      - run: node --import tsx scripts/provider-sandbox.test.ts
+      - run: node --import tsx final-backend-security-runtime-test.ts
+      - run: node --import tsx admin-order-fulfillment-continuation-test.ts
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

@@ -174,10 +174,12 @@ enum OrderStatus {
   PENDING_PAYMENT
   PAID
   CONFIRMED
+  MATERIALS_PREPARED
   IN_PRODUCTION
   QUALITY_CHECK
   READY_FOR_PACKING
   PACKED
+  SHIPPED
   OUT_FOR_DELIVERY
   DELIVERED
   CANCELLED
@@ -1065,6 +1067,7 @@ model Payment {
   currency          String        @default("AED")
   provider          String?
   providerPaymentId String?       @unique
+  providerRefundId  String?       @unique
   failureReason     String?
   paidAt            DateTime?
   refundedAt        DateTime?
@@ -1114,6 +1117,9 @@ model Notification {
   body              String?
   status            NotificationStatus @default(QUEUED)
   providerMessageId String?
+  emailAttempts     Int                @default(0)
+  emailClaimedAt    DateTime?
+  emailRetryAt      DateTime?
   errorMessage      String?
   sentAt            DateTime?
   readAt            DateTime?
@@ -1220,4 +1226,29 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model SandboxWhatsAppConsent {
+  recipient String @id
+  optedInAt DateTime?
+  optedOutAt DateTime?
+  @@map("sandbox_whatsapp_consent")
+}
+
+model SandboxWhatsAppSend {
+  eventKey String @id
+  recipient String
+  state String
+  attempts Int @default(1)
+  providerId String? @unique
+  updatedAt DateTime @updatedAt
+  @@map("sandbox_whatsapp_sends")
+}
+
+model PaymentGateway {
+  provider String @id
+  accountId String
+  keyHash String
+  enabled Boolean @default(false)
+  updatedAt DateTime @updatedAt
 }

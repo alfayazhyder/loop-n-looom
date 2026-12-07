@@ -13,8 +13,8 @@ import { ApiError } from "@/lib/api";
 import { assertAdminAccess } from "@/lib/adminDashboard";
 import { signOut } from "@/lib/session";
 import {
-  ORDER_STATUSES, NEXT_ORDER_STATUS, aed, addQcPhoto, getOrder, listOrders,
-  removeQcPhoto, statusLabel, uaeDate, updateOrderStatus, updateShipment,
+  ORDER_STATUSES, NEXT_ORDER_STATUS, aed, uploadQcPhoto, qcUploadStatus, getOrder, listOrders,
+  removeQcPhoto, requestSandboxRefund, statusLabel, uaeDate, updateOrderStatus, updateShipment,
   type AdminOrderDetail, type AdminOrdersPage,
 } from "@/lib/adminOrders";
 
@@ -60,7 +60,8 @@ export default function AdminOrderManager({ orderId }: { orderId?: string }) {
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
   const [transitionNote, setTransitionNote] = useState("");
-  const [qcUrl, setQcUrl] = useState("");
+  const [qcFile, setQcFile] = useState<File | null>(null);
+  const [qcUploadEnabled, setQcUploadEnabled] = useState(false);
   const [qcCaption, setQcCaption] = useState("");
   const [courier, setCourier] = useState("");
   const [trackingNumber, setTrackingNumber] = useState("");
@@ -83,6 +84,10 @@ export default function AdminOrderManager({ orderId }: { orderId?: string }) {
     void verify();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (gate === "ready" && orderId) void qcUploadStatus().then(info => setQcUploadEnabled(info.uploadEnabled)).catch(() => setQcUploadEnabled(false));
+  }, [gate, orderId]);
 
   useEffect(() => {
     if (gate !== "ready") return;
@@ -162,14 +167,16 @@ export default function AdminOrderManager({ orderId }: { orderId?: string }) {
   }
   function submitQc(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!order) return;
-    if (!isExternalHttps(qcUrl.trim())) { setIssue("Use an HTTPS image URL hosted on an approved storage service."); return; }
-    if (order.status !== "QUALITY_CHECK") { setIssue("Quality-check photos can only be added during QUALITY_CHECK."); return; }
-    void mutate(() => addQcPhoto(order.id, qcUrl.trim(), qcCaption), "Quality-check photo reference added; any previous customer approval was invalidated. Ask the customer to review the updated images.");
-    setQcUrl(""); setQcCaption("");
+    if (!order || !qcFile) return;
+    if (!qcUploadEnabled) { setIssue("Private photo storage is not configured. Contact the store administrator."); return; }
+    if (order.status !== "QUALITY_CHECK") { setIssue("QC photos can only be uploaded during QUALITY_CHECK."); return; }
+    if (!window.confirm("Upload this photo privately and invalidate any earlier customer approval?")) return;
+    void mutate(() => uploadQcPhoto(order.id, qcFile, qcCaption),
+      "Private QC photo uploaded. The customer must review and approve the latest images.");
+    setQcFile(null); setQcCaption("");
   }
   async function logout() {
-    try { await signOut(); router.replace("/login"); router.refresh(); }
+    try { await signOut(); router.replace("/admin/login"); router.refresh(); }
     catch (error) { setIssue(friendlyError(error)); }
   }
 
@@ -178,16 +185,40 @@ export default function AdminOrderManager({ orderId }: { orderId?: string }) {
       <ShieldCheck size={36} className="mx-auto text-[#80695D]" />
       <h1 className="mt-6 font-serif text-3xl">{gate === "checking" ? "Verifying administrator access" : gate === "sign-in" ? "Administrator sign-in" : gate === "forbidden" ? "Access restricted" : "Orders unavailable"}</h1>
       <p role="status" className="mt-5 text-sm leading-7 text-[#6B5A50]">{gate === "checking" ? "Checking your secure session…" : gate === "sign-in" ? "Sign in with an authorized administrator account." : gate === "forbidden" ? "Your account is not permitted to manage orders." : gateIssue}</p>
-      <div className="mt-7 flex justify-center gap-3"><Link href="/admin" className={button}>Dashboard</Link>{gate === "sign-in" && <Link href="/login" className={primary}>Sign in</Link>}</div>
+      <div className="mt-7 flex justify-center gap-3"><Link href="/admin" className={button}>Dashboard</Link>{gate === "sign-in" && <Link href="/admin/login" className={primary}>Sign in</Link>}</div>
     </div>
   </main>;
 
-  return <div className="min-h-screen bg-[#FCF9F5] text-[#4A3B32]">
+  return <>
+    {order && order.id === orderId && !loading && !issue && (
+      <section className="hidden print:block p-6 text-black">
+        <h1 className="text-2xl font-bold">LOOP_N_LOOOM packing slip</h1>
+        <p>{order.orderNumber} · {uaeDate(order.placedAt)}</p>
+        <h2 className="mt-6 font-bold">Deliver to</h2>
+        <p>{order.shippingAddress.recipientName}</p>
+        <p>{[order.shippingAddress.apartmentOrVilla, order.shippingAddress.building, order.shippingAddress.street,
+          order.shippingAddress.area, order.shippingAddress.city, statusLabel(order.shippingAddress.emirate)].filter(Boolean).join(", ")}</p>
+        <p>{order.shippingAddress.phone}</p>
+        {order.shippingAddress.landmark && <p>Landmark · {order.shippingAddress.landmark}</p>}
+        {order.shippingAddress.deliveryInstructions && <p>Delivery instructions · {order.shippingAddress.deliveryInstructions}</p>}
+        <table className="my-6 w-full text-left">
+          <thead><tr><th>Item</th><th>SKU</th><th>Quantity</th></tr></thead>
+          <tbody>{order.items.map(item => <tr key={item.id}>
+            <td>{item.productName}{item.variantName && " · " + item.variantName}</td><td>{item.sku || "—"}</td><td>{item.quantity}</td>
+          </tr>)}</tbody>
+        </table>
+        {order.gift.selected && <p>Gift wrapping requested</p>}
+        {order.gift.message && <p>Gift message · {order.gift.message}</p>}
+      </section>
+    )}
+    <div className="min-h-screen bg-[#FCF9F5] text-[#4A3B32] print:hidden">
     <header className="border-b border-[#EADFD8] bg-white">
       <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
         <div className="flex items-center gap-4"><Logo size={57} /><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#967E6E]">LOOP_N_LOOOM · Private studio</p><h1 className="font-serif text-xl sm:text-2xl">Orders & fulfillment</h1></div></div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="hidden text-xs text-[#5E7C64] sm:block"><ShieldCheck size={15} className="inline" /> {statusLabel(role)}</span>
+          {order && order.id === orderId && !loading && !issue &&
+            <button type="button" className={button} onClick={() => window.print()}>Print packing slip</button>}
           <Link href="/admin" className={button}><ArrowLeft size={16} /> Dashboard</Link>
           <button type="button" onClick={refresh} disabled={busy || loading} className={button}><RefreshCw size={16} /> Refresh</button>
           <button type="button" onClick={() => void logout()} className={button}><LogOut size={16} /> Sign out</button>
@@ -262,16 +293,20 @@ export default function AdminOrderManager({ orderId }: { orderId?: string }) {
               </div> : <p className="mt-5 text-sm text-[#826F63]">No additional administrator fulfillment transition is available for this status. Payments and refunds must be handled by the authorized payment workflow.</p>}
             </Block>
             <Block title="Quality-check photographs">
-              <p className="text-xs leading-6 text-[#806F63]">Reference links, not a file-upload service. Use only images hosted on your approved secure storage. Customer order details display these images; sending an approval notification and capturing customer consent require separate integration.</p>
+              <p className="text-xs leading-6 text-[#806F63]">Authenticated, order-private Cloudinary uploads. Only the order owner and administrators can fetch these photographs. Legacy external links must be removed and replaced before customer approval.</p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">{order.media.filter(media => media.type === "QUALITY_CHECK_PHOTO").map(media => <div key={media.id} className="rounded-xl border border-[#EADFD8] p-4"><Camera size={19} className="text-[#826F63]" />
                 <p className="mt-2 break-all text-xs text-[#826F63]">{media.caption || "Quality-check photograph"}</p>
-                <a href={media.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 text-xs font-semibold underline">View photo <ExternalLink size={13} /></a>
+                {media.url ? <a href={media.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 text-xs font-semibold underline">View private photo <ExternalLink size={13} /></a> : <p className="mt-2 text-xs text-amber-700">Legacy link unavailable. Remove and reupload privately.</p>}
                 {order.status === "QUALITY_CHECK" && <button className="mt-3 block text-xs font-semibold text-[#AA5555] underline disabled:opacity-50" disabled={busy} type="button" onClick={() => { if (window.confirm("Remove this QC image reference from the order?")) void mutate(() => removeQcPhoto(order.id, media.id), "QC reference removed."); }}>Remove reference</button>}
               </div>)}</div>
               {order.media.filter(media => media.type === "QUALITY_CHECK_PHOTO").length === 0 && <p className="mt-4 text-sm text-[#8A7B72]">No quality-check photographs yet.</p>}
-              {order.status === "QUALITY_CHECK" && <form onSubmit={submitQc} className="mt-6 space-y-3 rounded-xl bg-[#FCF9F5] p-4"><label className="block text-xs font-semibold text-[#6B5A50]">Approved HTTPS image URL<input type="url" required className={input} maxLength={2000} placeholder="https://…" value={qcUrl} onChange={e => setQcUrl(e.target.value)} /></label>
-                <label className="block text-xs font-semibold text-[#6B5A50]">Caption (optional)<input className={input} maxLength={500} value={qcCaption} onChange={e => setQcCaption(e.target.value)} placeholder="Finished bouquet from the workshop" /></label>
-                <button type="submit" className={button} disabled={busy}><Camera size={16} /> Add photo reference</button></form>}
+              {order.status === "QUALITY_CHECK" && <form onSubmit={submitQc} className="mt-6 space-y-3 rounded-xl bg-[#FCF9F5] p-4">
+                {!qcUploadEnabled && <p role="status" className="text-xs text-amber-700">Private Cloudinary storage is not configured on the backend. Upload is disabled.</p>}
+                <label className="block text-xs font-semibold text-[#6B5A50]">Upload a private QC photograph (JPEG, PNG, WebP · 8 MB max)
+                  <input type="file" accept="image/jpeg,image/png,image/webp" required className={input} onChange={e => setQcFile(e.currentTarget.files?.[0] ?? null)} disabled={!qcUploadEnabled || busy} />
+                </label>
+                <label className="block text-xs font-semibold text-[#6B5A50]">Caption (optional)<input className={input} maxLength={250} value={qcCaption} onChange={e => setQcCaption(e.target.value)} placeholder="Finished bouquet from the workshop" /></label>
+                <button type="submit" className={button} disabled={busy || !qcFile || !qcUploadEnabled}><Camera size={16} /> Upload private photo</button></form>}
             </Block>
           </div>
           <div className="min-w-0 space-y-6">
@@ -289,12 +324,20 @@ export default function AdminOrderManager({ orderId }: { orderId?: string }) {
               </form></Block>
             <Block title="Payment & totals"><Row label="Subtotal" value={aed(order.amounts.subtotal)} /><Row label="Discount" value={`− ${aed(order.amounts.discountAmount)}`} /><Row label="Store credit" value={`− ${aed(order.amounts.storeCreditAmount)}`} /><Row label="Delivery" value={aed(order.amounts.deliveryFee)} /><Row label="Tax" value={aed(order.amounts.taxAmount)} /><Row label="Total" value={<strong className="text-lg">{aed(order.amounts.totalAmount)}</strong>} />
               {order.couponCode && <Row label="Coupon" value={order.couponCode} />}
-              <p className="mt-5 text-xs font-semibold uppercase tracking-wider text-[#806F63]">Payment records · read only</p>{order.payments.length ? order.payments.map(payment => <p className="mt-3 text-xs text-[#6B5A50]" key={payment.id}>{statusLabel(payment.method)} · {statusLabel(payment.status)} · {aed(payment.amount)}</p>) : <p className="mt-3 text-sm text-[#8A7B72]">No payment records available.</p>}
+              <p className="mt-5 text-xs font-semibold uppercase tracking-wider text-[#806F63]">Payment records</p>{order.payments.length ? order.payments.map(payment =>
+                <div className="mt-3" key={payment.id}>
+                  <p className="text-xs text-[#6B5A50]">{statusLabel(payment.method)} · {statusLabel(payment.status)} · {aed(payment.amount)}</p>
+                  {payment.canRequestSandboxRefund && <button type="button" className={button} disabled={busy}
+                    onClick={() => {
+                      if (!payment.providerRefundId && !window.confirm(`Request a full sandbox refund of ${aed(payment.amount)} for ${order.orderNumber}?`)) return;
+                      void mutate(() => requestSandboxRefund(payment.id), "Sandbox refund checked. The payment record shows the latest confirmed status.");
+                    }}>{payment.providerRefundId ? "Check sandbox refund" : "Refund sandbox payment"}</button>}
+                </div>) : <p className="mt-3 text-sm text-[#8A7B72]">No payment records available.</p>}
             </Block>
-            <div className="rounded-2xl border border-[#EADFD8] bg-[#F6EEE5] p-5 text-xs leading-6 text-[#6B5A50]"><strong className="text-[#4A3B32]">Outstanding specification requirements:</strong> secure binary QC image uploads, delivery-provider notification integration, printable PDF invoices and packing slips, and final ten-stage tracking details remain separate work. Customer approvals are recorded by the authenticated backend only.</div>
+
           </div>
         </div>
       </>}
     </main>
-  </div>;
+  </div></>;
 }

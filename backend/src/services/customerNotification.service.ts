@@ -8,6 +8,11 @@ import type {
   NotificationListQuery,
 } from "../validators/customerNotification";
 
+const customerFields = {
+  id: true, userId: true, orderId: true, channel: true, templateKey: true, subject: true,
+  body: true, status: true, sentAt: true, readAt: true, createdAt: true,
+} as const;
+
 export class CustomerNotificationError extends Error {
   constructor(
     message: string,
@@ -64,6 +69,7 @@ export async function listCustomerNotifications(
       prisma.notification.findMany(
         {
           where,
+          select: customerFields,
 
           skip,
 
@@ -160,6 +166,7 @@ export async function markCustomerNotificationRead(
 
   return prisma.notification.findFirstOrThrow(
     {
+      select: customerFields,
       where: {
         id:
           notificationId,

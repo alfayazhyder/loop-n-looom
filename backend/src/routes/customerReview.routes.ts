@@ -1,4 +1,5 @@
 ﻿import { Router } from "express";
+import { prisma } from "../lib/prisma";
 import {
   rateLimit,
 } from "express-rate-limit";
@@ -73,6 +74,15 @@ customerReviewRouter.delete(
   requireAuth,
   deleteReview,
 );
+
+publicProductReviewRouter.get("/reviews/featured", async (_req, res) => {
+  const reviews = await prisma.review.findMany({
+    where: { status: "APPROVED", verifiedPurchase: true, content: { not: null }, product: { status: "ACTIVE", category: { isActive: true } } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3,
+    select: { id: true, displayName: true, rating: true, content: true, product: { select: { slug: true, nameEn: true } } },
+  });
+  res.json({ reviews });
+});
 
 publicProductReviewRouter.get(
   "/:slug/reviews",

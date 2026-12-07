@@ -230,7 +230,7 @@ export default function ProductManager() {
         <ShieldCheck size={34} className="mx-auto text-[#6B5A50]" />
         <h1 className="mt-5 font-serif text-3xl">{gate === "checking" ? "Checking administrator permissions" : gate === "sign-in" ? "Administrator sign-in" : gate === "forbidden" ? "Access restricted" : "Catalogue unavailable"}</h1>
         <p role="status" className="mt-4 text-sm leading-7 text-[#6B5A50]">{gate === "checking" ? "Verifying your secure session…" : gate === "sign-in" ? "Please sign in with an authorized admin account." : gate === "forbidden" ? "This account is not permitted to manage products." : gateError}</p>
-        <div className="mt-7 flex justify-center gap-3"><Link href="/admin" className={smallButton}>Admin dashboard</Link>{gate === "sign-in" && <Link href="/login" className={primaryButton}>Sign in</Link>}</div>
+        <div className="mt-7 flex justify-center gap-3"><Link href="/admin" className={smallButton}>Admin dashboard</Link>{gate === "sign-in" && <Link href="/admin/login" className={primaryButton}>Sign in</Link>}</div>
       </div>
     </main>
   );
@@ -242,7 +242,7 @@ export default function ProductManager() {
         <div className="flex flex-wrap items-center gap-2"><span className="hidden text-xs text-[#557A61] sm:block"><ShieldCheck size={14} className="inline" /> {role}</span>
           <Link href="/admin" className={smallButton}><ArrowLeft size={15} /> Dashboard</Link>
           <button type="button" disabled={busy} className={smallButton} onClick={() => void execute(() => refresh(), "Catalogue refreshed.")}><RefreshCw size={15} /> Refresh</button>
-          <button type="button" className={smallButton} onClick={() => void execute(async () => { await signOut(); router.replace("/login"); router.refresh(); }, "Signed out.")}><LogOut size={15} /> Sign out</button>
+          <button type="button" className={smallButton} onClick={() => void execute(async () => { await signOut(); router.replace("/admin/login"); router.refresh(); }, "Signed out.")}><LogOut size={15} /> Sign out</button>
         </div>
       </div>
     </header>

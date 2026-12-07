@@ -133,6 +133,7 @@ export async function registerUser(input: RegisterInput) {
 
 export async function loginUser(
   input: LoginInput,
+  adminPortal: boolean,
   userAgent?: string,
   ipAddress?: string,
 ) {
@@ -158,7 +159,7 @@ export async function loginUser(
     user.passwordHash,
   );
 
-  if (!passwordMatches) {
+  if (!passwordMatches || adminPortal !== (user.role === "ADMIN" || user.role === "SUPER_ADMIN")) {
     throw new AuthServiceError("Invalid email or password.", 401);
   }
 

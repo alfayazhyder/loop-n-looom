@@ -146,6 +146,7 @@ export async function login(
     const result =
       await loginUser(
         parsed.data,
+        req.path.toLowerCase().replace(/\/$/, "") === "/admin-login",
         req.get(
           "user-agent",
         ),

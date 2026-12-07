@@ -360,7 +360,7 @@ async function login(
   const jar: CookieJar = {};
 
   const result = await api(
-    "/api/auth/login",
+    email === ADMIN_EMAIL ? "/api/auth/admin-login" : "/api/auth/login",
     {
       method: "POST",
       body: {
@@ -775,6 +775,12 @@ async function testProductionSecurity() {
     console.log(
       "\n=== PRODUCTION PAYMENT SIMULATOR BLOCK ===",
     );
+
+    const checkout = await api("/api/checkout/place-order", {
+      method: "POST", body: {},
+    });
+    expectStatus(checkout, 503, "Production checkout before provider setup");
+    pass("production checkout cannot reserve stock at provisional prices");
 
     const blockedSimulator =
       await api(

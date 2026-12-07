@@ -32,6 +32,7 @@ export type Subscriber = {
   isActive: boolean; consentAt: string | null; unsubscribedAt: string | null; createdAt: string;
 };
 export type OrdersReport = {
+  payments: Array<{ provider: string | null; currency: string; collected: string; refunded: string; net: string }>;
   period: Period; currency: string;
   totals: { orderCount: number; allOrderValue: string; note: string };
   orders: Array<{

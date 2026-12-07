@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   BellRing,
   ChartNoAxesColumnIncreasing,
+  CreditCard,
   HeartHandshake,
   LayoutDashboard,
   LogOut,
@@ -46,6 +47,7 @@ const nav = [
   { label: "Analytics", href: "/admin/analytics", icon: ChartNoAxesColumnIncreasing },
   { label: "Coupons", href: "/admin/coupons", icon: Tag },
   { label: "Marketing", href: "/admin/marketing", icon: BellRing },
+  { label: "Payments", href: "/admin/payments", icon: CreditCard },
   { label: "Reports", href: "/admin/reports", icon: ChartNoAxesColumnIncreasing },
   { label: "Notifications", href: "/admin/notifications", icon: BellRing },
   { label: "Orders", href: "/admin/orders", icon: ShoppingBag },
@@ -270,7 +272,7 @@ export default function AdminDashboard() {
     try {
       await signOut();
       setData(null);
-      router.replace("/login");
+      router.replace("/admin/login");
       router.refresh();
     } catch (error) {
       setGateMessage(error instanceof Error ? error.message : "Unable to sign out.");
@@ -300,7 +302,7 @@ export default function AdminDashboard() {
           {gate !== "checking" && (
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               {gate === "sign-in" && (
-                <Link href="/login" className="rounded-full bg-[#4A3B32] px-7 py-3 text-sm font-medium text-white">Go to sign in</Link>
+                <Link href="/admin/login" className="rounded-full bg-[#4A3B32] px-7 py-3 text-sm font-medium text-white">Go to sign in</Link>
               )}
               {gate === "error" && (
                 <button type="button" onClick={() => window.location.reload()} className="rounded-full bg-[#4A3B32] px-7 py-3 text-sm font-medium text-white">Retry</button>

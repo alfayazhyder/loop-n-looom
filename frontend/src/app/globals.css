@@ -152,3 +152,11 @@
   background: var(--color-blush);
   color: var(--color-cocoa);
 }
+@media print {
+  body:has(.payment-receipt) > :not(:has(.payment-receipt)),
+  body:has(.payment-receipt) main ~ *,
+  body:has(.payment-receipt) :has(> main) > :not(main) {
+    display: none;
+  }
+  .payment-receipt { color: black; }
+}

@@ -18,6 +18,8 @@ const ADMIN_ID =
 const ORDER_ID =
   "fe580003-3333-4333-8333-333333333333";
 
+const privatePhotoId = `loop-n-looom/private-order-qc/${ORDER_ID}/e1453776-4ae7-4b51-b583-8438d44270bd`;
+
 const ORDER_ITEM_ID =
   "fe580004-4444-4444-8444-444444444444";
 
@@ -423,7 +425,7 @@ async function setup() {
           CUSTOMER_ID,
 
         status:
-          "QUALITY_CHECK",
+          "PAID",
 
         currency:
           "AED",
@@ -544,65 +546,6 @@ async function setup() {
             ),
         },
 
-        {
-          orderId:
-            ORDER_ID,
-
-          status:
-            "CONFIRMED",
-
-          note:
-            "Runtime order confirmed.",
-
-          createdByUserId:
-            ADMIN_ID,
-
-          createdAt:
-            new Date(
-              now -
-                3 * 60 * 60 * 1000,
-            ),
-        },
-
-        {
-          orderId:
-            ORDER_ID,
-
-          status:
-            "IN_PRODUCTION",
-
-          note:
-            "Runtime production started.",
-
-          createdByUserId:
-            ADMIN_ID,
-
-          createdAt:
-            new Date(
-              now -
-                2 * 60 * 60 * 1000,
-            ),
-        },
-
-        {
-          orderId:
-            ORDER_ID,
-
-          status:
-            "QUALITY_CHECK",
-
-          note:
-            "Runtime quality check.",
-
-          createdByUserId:
-            ADMIN_ID,
-
-          createdAt:
-            new Date(
-              now -
-                60 * 60 * 1000,
-            ),
-        },
       ],
     },
   );
@@ -632,7 +575,8 @@ async function setup() {
             "QUALITY_CHECK_PHOTO",
 
           url:
-            "https://example.com/qc-runtime-2.jpg",
+            `https://res.cloudinary.com/fixture/image/authenticated/v1/${privatePhotoId}.jpg`,
+          publicId: privatePhotoId,
 
           caption:
             "Runtime QC photo two",
@@ -642,7 +586,7 @@ async function setup() {
   );
 
   pass(
-    "fresh QUALITY_CHECK fixture created with two QC photos",
+    "fresh PAID fixture created with two QC photos",
   );
 }
 
@@ -663,6 +607,9 @@ async function startServer():
         env: {
           ...process.env,
 
+          CLOUDINARY_CLOUD_NAME: "fixture",
+          CLOUDINARY_API_KEY: "fixture",
+          CLOUDINARY_API_SECRET: "fixture",
           PORT:
             "5015",
 
@@ -752,7 +699,7 @@ async function login(
 
   const result =
     await api(
-      "/api/auth/login",
+      email === ADMIN_EMAIL ? "/api/auth/admin-login" : "/api/auth/login",
       {
         method:
           "POST",
@@ -791,6 +738,13 @@ async function run() {
         ADMIN_EMAIL,
       );
 
+
+    const advance = (status: string) => api(`/api/admin/orders/${ORDER_ID}/status`, { method: "PATCH", jar: admin, body: { status } });
+    assert((await advance("CONFIRMED")).status === 200, "Confirm paid order");
+    assert((await advance("IN_PRODUCTION")).status === 409, "Materials must be prepared first");
+    for (const stage of ["MATERIALS_PREPARED", "IN_PRODUCTION", "QUALITY_CHECK"]) {
+      assert((await advance(stage)).status === 200, "Advance to " + stage);
+    }
 
     console.log(
       "\n=== CUSTOMER SEES QC PHOTOS ===",
@@ -854,8 +808,7 @@ async function run() {
     );
 
     const firstPhotoId =
-      customerQc.body
-        .media[0].id;
+      customerQc.body.media.find((photo: { url: string | null }) => photo.url === null).id;
 
     const deletePhoto =
       await api(
@@ -903,6 +856,18 @@ async function run() {
       "\n=== READY FOR PACKING ===",
     );
 
+    const snapshot = await api(`/api/customer/orders/${ORDER_ID}`, { jar: customer });
+    const reviewPath = `/api/customer/orders/${ORDER_ID}/qc-review`;
+    const stale = await api(reviewPath, {
+      method: "POST", jar: customer,
+      body: { decision: "APPROVED", photoFingerprint: customerQc.body.qcReview.photoFingerprint },
+    });
+    assert(stale.status === 409, "Outdated photo sets must be reviewed again");
+    const approval = await api(reviewPath, {
+      method: "POST", jar: customer,
+      body: { decision: "APPROVED", photoFingerprint: snapshot.body.qcReview.photoFingerprint },
+    });
+    assert(approval.status === 200, "Customer can approve the updated private photo set");
     const ready =
       await api(
         `/api/admin/orders/${ORDER_ID}/status`,
@@ -986,7 +951,7 @@ async function run() {
 
     assert(
       lockedAdd.status ===
-        409,
+        410,
       "Adding QC photos must be blocked after QUALITY_CHECK",
     );
 
@@ -1129,6 +1094,10 @@ async function run() {
     console.log(
       "\n=== OUT FOR DELIVERY VIA SHIPMENT ===",
     );
+
+    assert((await advance("OUT_FOR_DELIVERY")).status === 409, "Record courier handoff first");
+    const shipped = await advance("SHIPPED");
+    assert(shipped.status === 200 && shipped.body.order.shipment.status === "IN_TRANSIT", "Courier handoff synchronizes shipment");
 
     const outForDelivery =
       await api(
@@ -1437,10 +1406,12 @@ async function run() {
       [
         "PAID",
         "CONFIRMED",
+        "MATERIALS_PREPARED",
         "IN_PRODUCTION",
         "QUALITY_CHECK",
         "READY_FOR_PACKING",
         "PACKED",
+        "SHIPPED",
         "OUT_FOR_DELIVERY",
         "DELIVERED",
       ]
@@ -1455,8 +1426,8 @@ async function run() {
 
     assert(
       histories.length ===
-        8,
-      "Exactly eight runtime tracking history entries should exist",
+        10,
+      "Exactly ten runtime tracking history entries should exist",
     );
 
     pass(
@@ -1489,8 +1460,8 @@ async function run() {
      */
     assert(
       notifications.length ===
-        8,
-      "Four fulfillment transitions should queue eight notifications",
+        18,
+      "Nine transitions should queue eighteen notifications",
     );
 
     assert(
@@ -1498,8 +1469,8 @@ async function run() {
         (notification) =>
           notification.channel ===
           "EMAIL",
-      ).length === 4,
-      "Four email notifications should be queued",
+      ).length === 9,
+      "Nine email notifications should be queued",
     );
 
     assert(
@@ -1507,8 +1478,8 @@ async function run() {
         (notification) =>
           notification.channel ===
           "WHATSAPP",
-      ).length === 4,
-      "Four WhatsApp notifications should be queued",
+      ).length === 9,
+      "Nine WhatsApp notifications should be queued",
     );
 
     assert(
@@ -1617,8 +1588,8 @@ async function main() {
 
     assert(
       serverCheck?.status ===
-        "QUALITY_CHECK",
-      "Fresh fixture must start in QUALITY_CHECK",
+        "PAID",
+      "Fresh fixture must start paid",
     );
 
     await run();

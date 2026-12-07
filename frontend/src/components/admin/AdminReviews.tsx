@@ -16,7 +16,6 @@ export default function AdminReviews({ reviewId }: { reviewId?: string }) {
   const [rating, setRating] = useState("");
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
-  const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
@@ -40,7 +39,7 @@ export default function AdminReviews({ reviewId }: { reviewId?: string }) {
     void load();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auth.gate, page, status, rating, search, reviewId, revision]);
+  }, [auth.gate, page, status, rating, search, reviewId]);
 
   async function moderate(next: ReviewStatus) {
     if (!detail || busy || detail.status === next) return;

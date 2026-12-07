@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { apiJson, apiRequest } from "@/lib/api";
 import { getCurrentCustomer, authenticatedRequest, isAuthenticationError } from "@/lib/session";
 import {
@@ -20,10 +21,13 @@ interface CartResponse {
   summary: { itemCount: number; total: number; currency: string };
 }
 
+const quoteLabel = (amount?: number | null) => amount == null ? "To be confirmed" : money(amount);
+
 const fieldClass = "mt-2 min-h-12 w-full rounded-2xl border border-[#EADFD8] bg-white px-4 text-sm focus:border-brand-cocoa focus:outline-none";
 const panelClass = "rounded-3xl border border-[#EADFD8] bg-white p-6 sm:p-8";
 
 export default function CheckoutPreparation() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [cart, setCart] = useState<CartResponse | null>(null);
@@ -125,6 +129,20 @@ export default function CheckoutPreparation() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Checkout could not be previewed.");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function placeSandboxOrder() {
+    if (busy || !preview?.sandboxCheckout) return;
+    setBusy(true);
+    try {
+      const data = await authenticatedRequest<{ order: { id: string } }>("/api/checkout/place-order", {
+        method: "POST", body: JSON.stringify({ ...checkoutPayload(), paymentMethod }),
+      });
+      router.push("/orders/" + encodeURIComponent(data.order.id));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Sandbox order creation failed.");
       setBusy(false);
     }
   }
@@ -268,23 +286,23 @@ export default function CheckoutPreparation() {
                     <div className="flex justify-between"><span>Subtotal</span><span>{money(preview.summary.subtotal)}</span></div>
                     <div className="flex justify-between"><span>Coupon discount</span><span>−{money(preview.summary.discountAmount)}</span></div>
                     <div className="flex justify-between"><span>Store credit</span><span>−{money(preview.summary.storeCreditAmount)}</span></div>
-                    <div className="flex justify-between"><span>Gift wrap</span><span>{money(preview.summary.giftWrapAmount)}</span></div>
-                    <div className="flex justify-between"><span>Delivery fee</span><span>{money(preview.summary.deliveryFee)}</span></div>
-                    <div className="flex justify-between"><span>Tax</span><span>{money(preview.summary.taxAmount)}</span></div>
-                    <div className="flex justify-between border-t border-[#EADFD8] pt-4 text-lg font-semibold"><span>Total</span><span>{money(preview.summary.total)}</span></div>
-                    <p className="pt-2 text-xs text-[#6B5A50]">Estimated delivery: {dateLabel(preview.estimatedDeliveryAt)}</p>
+                    <div className="flex justify-between"><span>Gift wrap</span><span>{preview.giftWrapSelected ? quoteLabel(preview.quotedFees?.giftWrap) : "Not selected"}</span></div>
+                    <div className="flex justify-between"><span>Delivery fee</span><span>{quoteLabel(preview.quotedFees?.delivery)}</span></div>
+                    <div className="flex justify-between"><span>{preview.quotedFees?.vatMode === "uniform_inclusive" ? "VAT included" : "VAT"}</span><span>{preview.quotedFees?.vatMode === "not_registered" ? "Not charged" : quoteLabel(preview.quotedFees?.tax)}</span></div>
+                    <div className="flex justify-between border-t border-[#EADFD8] pt-4 text-lg font-semibold"><span>Final total</span><span>To be confirmed</span></div>
+                    <p className="pt-2 text-xs text-[#6B5A50]">Estimated delivery: {preview.estimatedDeliveryAt ? dateLabel(preview.estimatedDeliveryAt) : "To be confirmed"}</p>
                     {preview.couponCode && <p className="text-xs">Coupon: {preview.couponCode}</p>}
                   </div>
                   <p className="mt-6 rounded-2xl bg-brand-blush p-4 text-sm leading-6">
-                    Online payment is not connected to a verified payment provider. Order submission is disabled to avoid creating unpaid orders or reserving stock without a payment path. Delivery, tax and gift-wrap charges currently default to zero in the backend and are not finalized pricing.
+                    {preview.sandboxCheckout ? "Sandbox only. Use synthetic order details and a test payment method." : "Online ordering will open once payment and final pricing are available."}
                   </p>
-                  <button type="button" disabled className="mt-4 min-h-12 w-full cursor-not-allowed rounded-full bg-[#AB9D94] text-sm font-medium text-white" aria-label="Place order, unavailable until payment integration">
+                  {preview.sandboxCheckout ? <button type="button" disabled={busy} onClick={() => void placeSandboxOrder()} className="mt-4 min-h-12 w-full rounded-full bg-brand-cocoa text-white">Create test order</button> : <button type="button" disabled className="mt-4 min-h-12 w-full cursor-not-allowed rounded-full bg-[#AB9D94] text-sm font-medium text-white" aria-label="Place order, unavailable until payment integration">
                     Place order · Coming soon
-                  </button>
+                  </button>}
                   <Link href="/track-order" className="mt-5 block text-center text-sm underline">Already placed an order? Track it</Link>
                 </div>
               )}
-              {!preview && <p className="mt-5 text-xs leading-6 text-[#8A7B72]">The backend validates your bag and address for this estimate. Delivery, tax and gift-wrap fees are not yet configured; zero values should not be interpreted as free service. This page cannot place an order.</p>}
+              {!preview && <p className="mt-5 text-xs leading-6 text-[#8A7B72]">Calculate an estimate to check your items and delivery address.</p>}
             </aside>
           </form>
         )}

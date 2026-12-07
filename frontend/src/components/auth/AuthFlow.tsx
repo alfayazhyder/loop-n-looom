@@ -27,6 +27,7 @@ type AuthMode =
 
 interface Props {
   mode: AuthMode;
+  admin?: boolean;
 }
 
 const details: Record<
@@ -116,9 +117,15 @@ function InputField({
 
 export default function AuthFlow({
   mode,
+  admin = false,
 }: Props) {
   const router = useRouter();
-  const content = details[mode];
+  const content = admin ? {
+    eyebrow: "Private studio",
+    title: "Administrator sign in",
+    description: "Manage your catalogue, orders and payment settings.",
+    button: "Sign in to the studio",
+  } : details[mode];
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -177,7 +184,7 @@ export default function AuthFlow({
       switch (mode) {
         case "login": {
           await apiJson(
-            "/api/auth/login",
+            admin ? "/api/auth/admin-login" : "/api/auth/login",
             "POST",
             {
               email: cleanEmail,
@@ -185,7 +192,7 @@ export default function AuthFlow({
             },
           );
 
-          router.push("/account");
+          router.push(admin ? "/admin" : "/account");
           router.refresh();
           break;
         }
@@ -508,6 +515,11 @@ export default function AuthFlow({
             </form>
 
             {mode === "login" && (
+              <Link href={admin ? "/login" : "/admin/login"} className="mt-6 block text-center text-sm underline">
+                {admin ? "Customer sign in" : "Administrator sign in"}
+              </Link>
+            )}
+            {mode === "login" && !admin && (
               <div className="mt-6 space-y-4 text-center text-sm">
                 <Link
                   href="/forgot-password"

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import Logo from "@/components/Logo";
 import { GateScreen, Pages, Note, Issue, btn, mainBtn, panel, field, useEngagementAdmin } from "@/components/admin/EngagementCommon";
+import { useRouter } from "next/navigation";
 import { signOut } from "@/lib/session";
 import {
   aed, display, uaeDate, createCoupon, updateCoupon, getCoupon, listCoupons,
@@ -336,6 +337,24 @@ function ReportsView({ gate, guard }: { gate: string; guard: (error: unknown) =>
       {orders.orders.length === 0 && <Note>No orders for this period.</Note>}
       <Pages {...orders.pagination} disabled={busy} onChange={setPage} />
     </section>}
+    {orders && <section className={panel}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-serif text-2xl">Payment and refund activity</h2>
+        <button type="button" className={btn} disabled={busy || !orders.payments.length}
+          onClick={() => exportCsv(`loop-payments-${from}-${to}.csv`, ["Provider", "Currency", "Collected", "Full refunds", "Net movement"],
+            orders.payments.map(row => [row.provider ?? "Unspecified", row.currency, row.collected, row.refunded, row.net]))}>
+          <Download size={17} /> Export payment totals
+        </button>
+      </div>
+      <p className="mt-2 text-sm text-[#6B5A50]">{from} – {to} · Based on recorded payment and full-refund dates. Processor fees, payouts and partial refunds are excluded.</p>
+      {orders.payments.length === 0 ? <Note>No payment activity for this period.</Note> :
+        <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[500px] text-left text-sm">
+          <thead><tr><th>Provider</th><th>Currency</th><th>Collected</th><th>Full refunds</th><th>Net movement</th></tr></thead>
+          <tbody>{orders.payments.map(row => <tr className="border-t border-[#EFE4DE]" key={JSON.stringify([row.provider, row.currency])}>
+            <td className="py-3">{row.provider ?? "Unspecified"}</td><td>{row.currency}</td><td>{row.collected}</td><td>{row.refunded}</td><td>{row.net}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>}
     {products && <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-serif text-2xl">Paid-product performance</h2><p className="mt-2 text-xs text-[#826F63]">Top 20 products. Excludes currently refunded and cancelled orders.</p></div>
         <button type="button" className={btn} disabled={busy || !products.products.length} onClick={() => exportCsv(`loop-products-${from}-${to}-top20.csv`, ["Product", "SKU slug", "Units", "Item count", "Item value AED"], products.products.map(row => [row.product?.nameEn, row.product?.slug, row.unitsSold, row.orderItemCount, row.itemValue]))}><FileSpreadsheet size={17} /> CSV (top 20)</button></div>
@@ -352,9 +371,26 @@ function ReportsView({ gate, guard }: { gate: string; guard: (error: unknown) =>
 
 export default function MarketingCenter({ section }: { section: MarketingSection }) {
   const auth = useEngagementAdmin();
+  const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      await signOut();
+      router.replace("/admin/login");
+      router.refresh();
+    } catch {
+      setLogoutError("Sign-out failed. Try again.");
+      setLoggingOut(false);
+    }
+  }
   if (auth.gate !== "ready") return <GateScreen gate={auth.gate} error={auth.gateError} />;
   return <MarketingHeader section={section}>
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-6 py-4 text-xs text-[#6B5A50]"><span className="flex items-center gap-2"><ShieldCheck size={17} /> Protected {display(auth.role)} admin session</span><button type="button" className={btn} onClick={() => { void signOut().then(() => { window.location.href = "/login"; }).catch(() => { window.location.href = "/login"; }); }}><LogOut size={15} /> Sign out</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-6 py-4 text-xs text-[#6B5A50]"><span className="flex items-center gap-2"><ShieldCheck size={17} /> Protected {display(auth.role)} admin session</span><button type="button" className={btn} disabled={loggingOut} onClick={() => void logout()}><LogOut size={15} /> Sign out</button></div>
+    <Issue value={logoutError} />
     {section === "analytics" && <AnalyticsView gate={auth.gate} guard={auth.guard} />}
     {section === "coupons" && <CouponView gate={auth.gate} guard={auth.guard} />}
     {section === "marketing" && <NewsletterView gate={auth.gate} guard={auth.guard} />}

@@ -1,3 +1,5 @@
+import { mayStartCheckout } from "./paymentGateway";
+import { readCheckoutPricing, readyStockDeliveryDate, previewVat } from "../config/checkoutPricing";
 import { prisma } from "../lib/prisma";
 import {
   CustomerCartError,
@@ -14,6 +16,8 @@ import type {
   CheckoutPreviewInput,
   PlaceCustomerOrderInput,
 } from "../validators/customerCheckout";
+
+const pricing = readCheckoutPricing(process.env.CHECKOUT_PRICING_JSON);
 
 export class CustomerCheckoutError extends Error {
   constructor(
@@ -1046,56 +1050,6 @@ function validateGiftWrap(
   }
 }
 
-function calculateEstimatedDeliveryAt(
-  lines: Awaited<
-    ReturnType<
-      typeof buildCheckoutLines
-    >
-  >,
-  emirate: string,
-): Date {
-  const maximumProductionDays =
-    lines.reduce(
-      (maximum, line) => {
-        if (
-          line.fulfillmentType !==
-          "MADE_TO_ORDER"
-        ) {
-          return maximum;
-        }
-
-        const productionDays =
-          line.productionMaxDays ??
-          10;
-
-        return Math.max(
-          maximum,
-          productionDays,
-        );
-      },
-      0,
-    );
-
-  const deliveryDays =
-    emirate ===
-    "ABU_DHABI"
-      ? 3
-      : 5;
-
-  const totalDays =
-    maximumProductionDays +
-    deliveryDays;
-
-  return new Date(
-    Date.now() +
-      totalDays *
-        24 *
-        60 *
-        60 *
-        1000,
-  );
-}
-
 async function prepareCheckoutState(
   identity: CustomerCheckoutIdentity,
   input:
@@ -1154,14 +1108,20 @@ async function prepareCheckoutState(
       subtotalCents,
     );
 
-  // No configurable delivery, tax, or
-  // gift-wrap pricing model exists yet.
-  // Checkout therefore snapshots these
-  // amounts as zero until that pricing
-  // feature is introduced.
-  const deliveryFeeCents = 0;
+  const deliveryQuote = pricing.deliveryFils?.[shipping.emirate];
+  const wrappingQuote = cart.giftWrapSelected ? pricing.giftWrapFils : 0;
+  const deliveryFeeCents = deliveryQuote ?? 0;
+  const giftWrapCents = wrappingQuote ?? 0;
   const taxCents = 0;
-  const giftWrapCents = 0;
+  const grossFils = deliveryQuote === undefined || wrappingQuote === undefined ? null :
+    Math.max(0, subtotalCents - coupon.discountCents) + deliveryQuote + wrappingQuote;
+  const vat = previewVat(pricing.vatPreview, grossFils);
+  const quotedFees = {
+    delivery: deliveryQuote === undefined ? null : fromCents(deliveryQuote),
+    giftWrap: wrappingQuote === undefined ? null : fromCents(wrappingQuote),
+    tax: vat.includedFils === null ? null : fromCents(vat.includedFils),
+    vatMode: vat.mode,
+  };
 
   const beforeStoreCreditCents =
     Math.max(
@@ -1216,12 +1176,6 @@ async function prepareCheckoutState(
         storeCreditCents,
     );
 
-  const estimatedDeliveryAt =
-    calculateEstimatedDeliveryAt(
-      lines,
-      shipping.emirate,
-    );
-
   return {
     cart,
     customer,
@@ -1246,7 +1200,10 @@ async function prepareCheckoutState(
     deliveryFeeCents,
     taxCents,
     totalCents,
-    estimatedDeliveryAt,
+    estimatedDeliveryAt: lines.every(line => line.itemType === "PRODUCT" && line.fulfillmentType === "READY_STOCK")
+      ? readyStockDeliveryDate(pricing.readyStockCalendar, shipping.emirate)
+      : null,
+    quotedFees,
   };
 }
 
@@ -1429,6 +1386,9 @@ export async function previewCustomerCheckout(
       "MASTERCARD",
     ],
 
+    sandboxCheckout: await mayStartCheckout(identity.userId),
+    quotedFees: state.quotedFees,
+
     summary:
       formatCheckoutSummary(
         state,
@@ -1440,6 +1400,9 @@ export async function placeCustomerOrder(
   identity: CustomerCheckoutIdentity,
   input: PlaceCustomerOrderInput,
 ) {
+  if (!await mayStartCheckout(identity.userId)) {
+    throw new CustomerCheckoutError("Online checkout is unavailable.", 403);
+  }
   const state =
     await prepareCheckoutState(
       identity,

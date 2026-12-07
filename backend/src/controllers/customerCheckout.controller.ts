@@ -1,3 +1,4 @@
+import { env } from "../config/env";
 import type {
   Response,
 } from "express";
@@ -143,6 +144,12 @@ export async function placeOrder(
   req: AuthenticatedRequest,
   res: Response,
 ): Promise<void> {
+  // Production pricing and payment acceptance have not been configured yet.
+  if (env.NODE_ENV === "production" && process.env.APP_STAGE !== "staging") {
+    res.status(503).json({ message: "Order submission is currently unavailable." });
+    return;
+  }
+
   const parsedBody =
     placeCustomerOrderSchema.safeParse(
       req.body,

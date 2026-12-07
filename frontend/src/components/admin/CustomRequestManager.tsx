@@ -38,7 +38,7 @@ function AccessMessage({ gate, message }: { gate: Gate; message: string }) {
       <h1 className="mt-5 font-serif text-3xl">{gate === "checking" ? "Checking administrator access" : gate === "sign-in" ? "Administrator sign-in required" : gate === "forbidden" ? "Administrator access restricted" : "Unable to open this workspace"}</h1>
       <p role={gate === "checking" ? "status" : "alert"} className="mt-4 text-sm leading-7 text-[#6B5A50]">{message}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        {gate === "sign-in" && <Link href="/login" className={button}>Sign in</Link>}
+        {gate === "sign-in" && <Link href="/admin/login" className={button}>Sign in</Link>}
         <Link href="/admin" className={outlineButton}>Admin overview</Link>
       </div>
     </div>

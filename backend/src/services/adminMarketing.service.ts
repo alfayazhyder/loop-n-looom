@@ -154,10 +154,12 @@ function paidOrderWhere(bounds: Bounds): Prisma.OrderWhereInput {
       in: [
         "PAID",
         "CONFIRMED",
+        "MATERIALS_PREPARED",
         "IN_PRODUCTION",
         "QUALITY_CHECK",
         "READY_FOR_PACKING",
         "PACKED",
+        "SHIPPED",
         "OUT_FOR_DELIVERY",
         "DELIVERED",
       ],
@@ -661,11 +663,29 @@ export async function marketingOverview(query: ReportQuery) {
   };
 }
 
+// Group by the date of the payment or full refund, independently of order placement.
+function paymentActivity(bounds: Bounds) {
+  return prisma.$queryRaw<Array<{
+    provider: string | null; currency: string; collected: string; refunded: string; net: string;
+  }>>`
+    SELECT provider, currency, sum(collected)::text AS collected,
+      sum(refunded)::text AS refunded, (sum(collected) - sum(refunded))::text AS net
+    FROM (
+      SELECT provider, currency, amount AS collected, 0::numeric AS refunded
+      FROM payments WHERE "paidAt" >= ${bounds.start} AND "paidAt" < ${bounds.end}
+      UNION ALL
+      SELECT provider, currency, 0::numeric AS collected, amount AS refunded
+      FROM payments WHERE status = 'REFUNDED' AND "refundedAt" >= ${bounds.start} AND "refundedAt" < ${bounds.end}
+    ) AS activity
+    GROUP BY provider, currency ORDER BY provider NULLS LAST, currency
+  `;
+}
+
 export async function ordersReport(query: ReportQuery) {
   const bounds = dateBounds(query);
   const where = placedOrderWhere(bounds);
 
-  const [total, orders, totals] = await Promise.all([
+  const [total, orders, totals, payments] = await Promise.all([
     prisma.order.count({ where }),
 
     prisma.order.findMany({
@@ -691,9 +711,11 @@ export async function ordersReport(query: ReportQuery) {
       where,
       _sum: { totalAmount: true },
     }),
+    paymentActivity(bounds),
   ]);
 
   return {
+    payments,
     period: {
       from: bounds.from,
       to: bounds.to,

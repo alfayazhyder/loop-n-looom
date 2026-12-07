@@ -1,4 +1,6 @@
+import { fingerprintPhotos } from "./customerQcReview.service";
 import { prisma } from "../lib/prisma";
+import { protectedQcPhotoUrl } from "./privateQcMedia.service";
 import type {
   CustomerOrderListQuery,
 } from "../validators/customerOrder";
@@ -42,6 +44,7 @@ function numberValue(
 
 function safeMedia(
   value: unknown,
+  orderId: string,
 ) {
   const media =
     value as Record<
@@ -73,11 +76,12 @@ function safeMedia(
         ? media.type
         : null,
 
-    url:
-      typeof possibleUrl ===
-      "string"
-        ? possibleUrl
-        : null,
+    url: typeof media.id === "string" && typeof media.publicId === "string" &&
+      typeof possibleUrl === "string"
+      ? protectedQcPhotoUrl(orderId, {
+          id: media.id, publicId: media.publicId, url: possibleUrl,
+        }, "customer")
+      : null,
 
     caption:
       typeof possibleCaption ===
@@ -153,6 +157,7 @@ async function loadOrderDetail(
           id: true,
           type: true,
           url: true,
+          publicId: true,
           caption: true,
           createdAt: true,
         },
@@ -550,6 +555,7 @@ function formatCustomerOrderDetail(
       order.giftMessage,
 
     qcReview: {
+      photoFingerprint: fingerprintPhotos(order.media),
       status: order.qcStatus,
       reviewedAt: order.qcReviewedAt,
       note: order.qcReviewNote,
@@ -593,10 +599,7 @@ function formatCustomerOrderDetail(
     tracking:
       formatTimeline(order),
 
-    media:
-      order.media.map(
-        safeMedia,
-      ),
+    media: order.media.map(photo => safeMedia(photo, order.id)),
   };
 }
 
@@ -690,10 +693,7 @@ function formatTrackingOrder(
     tracking:
       formatTimeline(order),
 
-    media:
-      order.media.map(
-        safeMedia,
-      ),
+    media: [], // Tracking lookup never returns customer-private media.
   };
 }
 

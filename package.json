@@ -1,0 +1,8 @@
+{
+  "name": "loop-n-looom-workspace",
+  "private": true,
+  "scripts": {
+    "preview:staging": "node scripts/preview-staging.mjs"
+  },
+  "engines": { "node": ">=24" }
+}

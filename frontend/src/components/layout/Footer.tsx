@@ -3,6 +3,18 @@ import Link from "next/link";
 import Logo from "@/components/Logo";
 
 export default function Footer() {
+  const policies = [
+    ["Shipping", process.env.STORE_SHIPPING_POLICY_URL],
+    ["Returns", process.env.STORE_RETURNS_POLICY_URL],
+    ["Privacy policy", process.env.STORE_PRIVACY_POLICY_URL],
+    ["Terms and conditions", process.env.STORE_TERMS_URL],
+  ].flatMap(([label, value]) => {
+    if (!value) return [];
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password ? [{ label, href: url.href }] : [];
+    } catch { return []; }
+  });
   return (
     <footer className="border-t border-[#EADFD8] bg-brand-cream">
       <div className="page-container py-12 sm:py-16">
@@ -45,10 +57,8 @@ export default function Footer() {
             <h2 className="text-lg">Help</h2>
 
             <nav className="mt-5 flex flex-col gap-3 text-sm text-[#6B5A50]">
-              <Link href="/account/orders">Track Your Order</Link>
+              <Link href="/track-order">Track Your Order</Link>
               <Link href="/support">Support</Link>
-              <Link href="/shipping">Shipping</Link>
-              <Link href="/returns">Returns</Link>
               <Link href="/about">About Us</Link>
             </nav>
           </div>
@@ -60,8 +70,7 @@ export default function Footer() {
           </p>
 
           <div className="flex flex-wrap gap-5">
-            <Link href="/privacy">Privacy Policy</Link>
-            <Link href="/terms">Terms & Conditions</Link>
+            {policies.map(policy => <a key={policy.label} href={policy.href}>{policy.label}</a>)}
           </div>
         </div>
       </div>

@@ -1,8 +1,10 @@
+import { newsletter } from "./routes/newsletter.routes";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 
+import { prisma } from "./lib/prisma";
 import { env } from "./config/env";
 import { enforceRequestSecurity } from "./middleware/requestSecurity.middleware";
 import adminRouter from "./routes/admin.routes";
@@ -29,6 +31,9 @@ import customerNotificationRouter from "./routes/customerNotification.routes";
 
 import customerSupportRouter from "./routes/customerSupport.routes";
 
+import { metaSandbox } from "./routes/metaSandbox.routes";
+import { stripeSandbox } from "./routes/stripeSandbox.routes";
+
 const app = express();
 
 app.use(
@@ -48,6 +53,8 @@ app.use(
 app.use(
   enforceRequestSecurity,
 );
+app.use("/api/staging/stripe", cookieParser(), stripeSandbox);
+app.use("/api/staging/meta", cookieParser(), metaSandbox);
 app.use(
   express.json(),
 );
@@ -55,6 +62,21 @@ app.use(
 app.use(
   cookieParser(),
 );
+
+let shuttingDown = false;
+app.get("/health/live", (_req, res) => { res.set("Cache-Control", "no-store").sendStatus(200); });
+app.get("/health/ready", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (shuttingDown) { res.sendStatus(503); return; }
+  try {
+    await prisma.$transaction(async tx => { await tx.$queryRaw`SELECT 1`; }, { maxWait: 2000, timeout: 2000 });
+    res.sendStatus(shuttingDown ? 503 : 200);
+  } catch {
+    res.sendStatus(503);
+  }
+});
+
+app.use("/api/customer/newsletter", newsletter);
 
 app.get(
   "/",
@@ -156,11 +178,30 @@ app.use(
   adminRouter,
 );
 
-app.listen(
-  env.PORT,
+const server = app.listen(
+  { port: env.PORT, host: process.env.BIND_HOST },
   () => {
     console.log(
       `LOOP_N_LOOOM backend running on http://localhost:${env.PORT}`,
     );
   },
 );
+
+function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const deadline = setTimeout(() => process.exit(1), 15000);
+  deadline.unref();
+  server.close(async error => {
+    try {
+      await prisma.$disconnect();
+      process.exitCode = error ? 1 : 0;
+    } catch {
+      process.exitCode = 1;
+    } finally {
+      clearTimeout(deadline);
+    }
+  });
+}
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);

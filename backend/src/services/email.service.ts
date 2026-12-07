@@ -28,6 +28,8 @@ function createTransporter() {
       env.SMTP_SECURE ??
       false,
 
+    requireTLS: (env.NODE_ENV === "production" || process.env.EMAIL_SANDBOX_ENABLED === "true") && !env.SMTP_SECURE,
+
     auth: {
       user:
         env.SMTP_USER,
@@ -51,6 +53,9 @@ export async function sendEmail({
     env.EMAIL_MODE ===
     "console"
   ) {
+    if (env.NODE_ENV === "production") {
+      throw new Error("Production email delivery requires SMTP configuration.");
+    }
     console.log("");
     console.log(
       "========================================",
@@ -83,7 +88,12 @@ export async function sendEmail({
     );
   }
 
-  await transporter.sendMail({
+  await deliverSmtpEmail({ to, subject, text, html });
+}
+
+export async function deliverSmtpEmail({ to, subject, text, html }: SendEmailInput) {
+  if (!transporter) throw new Error("SMTP is unavailable.");
+  const result = await transporter.sendMail({
     from: {
       name:
         env.EMAIL_FROM_NAME,
@@ -97,6 +107,7 @@ export async function sendEmail({
     text,
     html,
   });
+  return result.messageId;
 }
 
 export async function sendEmailVerificationOtp(

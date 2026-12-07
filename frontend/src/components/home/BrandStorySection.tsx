@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Flower2, Heart, Sparkles } from "lucide-react";
 
-export default function BrandStorySection() {
+export default function BrandStorySection({ fullPage = false }: { fullPage?: boolean }) {
+  const Heading = fullPage ? "h1" : "h2";
   return (
     <section className="bg-white py-16 sm:py-20">
       <div className="page-container">
@@ -41,9 +42,9 @@ export default function BrandStorySection() {
               The LOOP_N_LOOOM story
             </p>
 
-            <h2 className="max-w-xl text-4xl leading-tight sm:text-5xl">
+            <Heading className="max-w-xl text-4xl leading-tight sm:text-5xl">
               Gifts should feel personal.
-            </h2>
+            </Heading>
 
             <p className="mt-6 max-w-xl text-sm leading-7 text-[#6B5A50] sm:text-base">
               LOOP_N_LOOOM brings together handmade crochet, thoughtful
@@ -79,7 +80,7 @@ export default function BrandStorySection() {
             </div>
 
             <Link
-              href="/about"
+              href={fullPage ? "/shop" : "/about"}
               className="
                 mt-8
                 inline-flex
@@ -97,7 +98,7 @@ export default function BrandStorySection() {
                 hover:bg-brand-blush
               "
             >
-              Our Story
+              {fullPage ? "Shop the collection" : "Our Story"}
             </Link>
           </div>
         </div>

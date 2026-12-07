@@ -5,6 +5,7 @@ export const customerQcReviewParamsSchema = z.object({
 }).strict();
 
 export const customerQcReviewBodySchema = z.object({
+  photoFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   decision: z.enum(["APPROVED", "CHANGES_REQUESTED"]),
   note: z.string().trim().max(1000).optional(),
 }).strict().superRefine((data, ctx) => {

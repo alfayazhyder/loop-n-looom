@@ -5,7 +5,7 @@ import Link from "next/link";
 import { authenticatedRequest, isAuthenticationError } from "@/lib/session";
 import {
   type OrderDetail, type OrderMedia, type Timeline, type Shipment,
-  label, money, dateLabel, safeExternalUrl,
+  label, money, dateLabel, safeExternalUrl, openSandboxPayment,
 } from "@/lib/checkout";
 
 const panel = "rounded-3xl border border-[#EADFD8] bg-white p-6 sm:p-8";
@@ -18,7 +18,7 @@ export function OrderTimeline({ timeline }: { timeline: Timeline }) {
           <div key={event.id} className="flex items-start gap-4 border-l-2 border-brand-cocoa py-1 pl-4">
             <div>
               <p className="text-sm font-medium">{label(event.status)}</p>
-              <p className="mt-1 text-xs text-[#6B5A50]">{dateLabel(event.createdAt)}</p>
+              <p className="mt-1 text-xs text-[#6B5A50]">{new Intl.DateTimeFormat("en-AE", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" }).format(new Date(event.createdAt))} UAE</p>
             </div>
           </div>
         ))}
@@ -31,7 +31,7 @@ export function QualityCheckPhotos({ media }: { media: OrderMedia[] }) {
   return (
     <div className="mt-5 grid gap-4 sm:grid-cols-2">
       {media.map((photo) => {
-        const url = safeExternalUrl(photo.url);
+        const url = photo.url?.startsWith("/backend/api/customer/orders/") ? photo.url : null;
         return (
           <figure key={photo.id} className="overflow-hidden rounded-2xl border border-[#EADFD8]">
             {url ? (
@@ -65,13 +65,15 @@ export default function OrderDetailView({ orderId }: { orderId: string }) {
   const [loading, setLoading] = useState(true);
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState("");
+  const [sandboxPayment, setSandboxPayment] = useState(false);
+  const [payBusy, setPayBusy] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
   const [reviewIssue, setReviewIssue] = useState("");
   const [reviewNotice, setReviewNotice] = useState("");
 
   async function submitQcReview(decision: "APPROVED" | "CHANGES_REQUESTED") {
-    if (!order || reviewBusy || order.status !== "QUALITY_CHECK") return;
+    if (!order?.qcReview.photoFingerprint || reviewBusy || order.status !== "QUALITY_CHECK") return;
     if (decision === "CHANGES_REQUESTED" && reviewNote.trim().length < 10) {
       setReviewIssue("Describe the changes requested in at least 10 characters.");
       return;
@@ -83,7 +85,7 @@ export default function OrderDetailView({ orderId }: { orderId: string }) {
     try {
       await authenticatedRequest(`/api/customer/orders/${encodeURIComponent(order.id)}/qc-review`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision, ...(decision === "CHANGES_REQUESTED" ? { note: reviewNote.trim() } : {}) }),
+        body: JSON.stringify({ decision, photoFingerprint: order.qcReview.photoFingerprint, ...(decision === "CHANGES_REQUESTED" ? { note: reviewNote.trim() } : {}) }),
       });
       const latest = await authenticatedRequest<OrderDetail>(`/api/customer/orders/${encodeURIComponent(order.id)}`);
       setOrder(latest);
@@ -100,6 +102,9 @@ export default function OrderDetailView({ orderId }: { orderId: string }) {
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
+      setOrder(null);
+      setSignedOut(false);
+      setSandboxPayment(false);
       setLoading(true);
       setError("");
       try {
@@ -107,6 +112,10 @@ export default function OrderDetailView({ orderId }: { orderId: string }) {
           `/api/customer/orders/${encodeURIComponent(orderId)}`, { signal: controller.signal },
         );
         if (!controller.signal.aborted) setOrder(result);
+        if (result.status === "PENDING_PAYMENT") {
+          const access = await authenticatedRequest<{ enabled: boolean }>("/api/staging/stripe/access", { signal: controller.signal }).catch(() => null);
+          if (!controller.signal.aborted) setSandboxPayment(Boolean(access?.enabled));
+        }
       } catch (cause) {
         if (controller.signal.aborted) return;
         if (isAuthenticationError(cause)) setSignedOut(true);
@@ -126,7 +135,7 @@ export default function OrderDetailView({ orderId }: { orderId: string }) {
         {loading && <p role="status" className="mt-8">Loading order details…</p>}
         {signedOut && <div className={`${panel} mt-8`}><p>Please sign in to view your order.</p><Link href="/login" className="mt-4 inline-block underline">Sign in</Link></div>}
         {error && <p role="alert" className={`${panel} mt-8 text-sm text-red-700`}>{error}</p>}
-        {order && !loading && (
+        {order && order.id === orderId && !signedOut && !loading && (
           <>
             <div className="mt-7 flex flex-wrap items-start justify-between gap-6">
               <div>
@@ -211,9 +220,18 @@ export default function OrderDetailView({ orderId }: { orderId: string }) {
                   <h2 className="font-serif text-2xl">Payment</h2>
                   <div className="mt-4 space-y-2 text-sm text-[#6B5A50]">
                     {order.payments.length ? order.payments.map((payment) => (
-                      <p key={payment.id}>{label(payment.method)} · {label(payment.status)} · {money(payment.amount)}</p>
+                      <div key={payment.id}>
+                        <p>{label(payment.method)} · {label(payment.status)} · {money(payment.amount)}</p>
+                        {payment.paidAt && ["PAID", "REFUNDED", "PARTIALLY_REFUNDED"].includes(payment.status) &&
+                          <Link className="underline" href={`/orders/${encodeURIComponent(order.id)}/receipts/${encodeURIComponent(payment.id)}`}>View payment receipt</Link>}
+                      </div>
                     )) : <p>No separate payment record is available.</p>}
-                    {order.status === "PENDING_PAYMENT" && <p className="pt-2">Payment is pending. Online payment is not yet enabled on the storefront.</p>}
+                    {order.status === "PENDING_PAYMENT" && sandboxPayment && order.payments.filter(p => p.status === "PENDING").map(p =>
+                      <button key={p.id} type="button" disabled={payBusy} className="rounded-full bg-brand-cocoa px-5 py-3 text-white" onClick={() => {
+                        setPayBusy(true);
+                        void openSandboxPayment(p.id).catch(() => { setError("Sandbox checkout could not be opened."); setPayBusy(false); });
+                      }}>Open Stripe test checkout</button>)}
+                    {order.status === "PENDING_PAYMENT" && !sandboxPayment && <p className="pt-2">Payment is pending. Online payment is not yet enabled on the storefront.</p>}
                   </div>
                 </section>
                 <section className={panel}>

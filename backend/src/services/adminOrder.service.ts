@@ -1,9 +1,12 @@
+import { stripeSandboxEnabled } from "../config/stripeSandbox";
 import type {
+  OrderStatus,
   Prisma,
 } from "../generated/prisma/client";
 
 import { prisma } from "../lib/prisma";
 import { qcPhotoFingerprint } from "./customerQcReview.service";
+import { protectedQcPhotoUrl, destroyPrivateQcAsset } from "./privateQcMedia.service";
 
 import type {
   AddAdminOrderQcPhotosInput,
@@ -167,8 +170,8 @@ const legalFulfillmentTransitions:
     PAID:
       "CONFIRMED",
 
-    CONFIRMED:
-      "IN_PRODUCTION",
+    CONFIRMED: "MATERIALS_PREPARED",
+    MATERIALS_PREPARED: "IN_PRODUCTION",
 
     IN_PRODUCTION:
       "QUALITY_CHECK",
@@ -179,8 +182,8 @@ const legalFulfillmentTransitions:
     READY_FOR_PACKING:
       "PACKED",
 
-    PACKED:
-      "OUT_FOR_DELIVERY",
+    PACKED: "SHIPPED",
+    SHIPPED: "OUT_FOR_DELIVERY",
 
     OUT_FOR_DELIVERY:
       "DELIVERED",
@@ -192,8 +195,9 @@ const orderStatusLabels:
     CONFIRMED:
       "Confirmed",
 
-    IN_PRODUCTION:
-      "In Production",
+    MATERIALS_PREPARED: "Materials prepared",
+    IN_PRODUCTION: "Crocheting started",
+    SHIPPED: "Shipped",
 
     QUALITY_CHECK:
       "Quality Check",
@@ -215,7 +219,7 @@ type FulfillmentOrder =
   {
     id: string;
     orderNumber: string;
-    status: string;
+    status: OrderStatus;
     userId: string | null;
     customerEmail: string;
     customerPhone: string;
@@ -356,7 +360,7 @@ async function applyOrderStatusTransition(
   tx: Prisma.TransactionClient,
   adminId: string,
   order: FulfillmentOrder,
-  targetStatus: string,
+  targetStatus: UpdateAdminOrderStatusInput["status"],
   note?: string,
 ) {
   assertLegalTransition(
@@ -388,7 +392,15 @@ async function applyOrderStatusTransition(
         "At least one quality-check photo is required before packing.", 409,
       );
     }
-    const signedOff = await tx.order.findUnique({
+     // An old externally linked photo must not authorize packing as if it were private.
+     const qcMedia = await tx.orderMedia.findMany({
+       where:{orderId:order.id,type:"QUALITY_CHECK_PHOTO"},
+       select:{id:true,publicId:true,url:true},
+     });
+     if (qcMedia.some(photo => !protectedQcPhotoUrl(order.id,photo,"admin"))) {
+       throw new AdminOrderError("Legacy QC photos must be replaced with private uploads before packing.",409);
+     }
+     const signedOff = await tx.order.findUnique({
       where: { id: order.id },
       select: { qcStatus: true, qcPhotoFingerprint: true },
     });
@@ -404,34 +416,11 @@ async function applyOrderStatusTransition(
   const now =
     new Date();
 
-  await tx.order.update(
-    {
-      where: {
-        id:
-          order.id,
-      },
-
-      data: {
-        status:
-          targetStatus as
-            | "CONFIRMED"
-            | "IN_PRODUCTION"
-            | "QUALITY_CHECK"
-            | "READY_FOR_PACKING"
-            | "PACKED"
-            | "OUT_FOR_DELIVERY"
-            | "DELIVERED",
-
-        ...(targetStatus ===
-        "DELIVERED"
-          ? {
-              deliveredAt:
-                now,
-            }
-          : {}),
-      },
-    },
-  );
+  const changed = await tx.order.updateMany({
+    where: { id: order.id, status: order.status },
+    data: { status: targetStatus, ...(targetStatus === "DELIVERED" ? { deliveredAt: now } : {}) },
+  });
+  if (changed.count !== 1) throw new AdminOrderError("Order status changed. Refresh before continuing.", 409);
 
   await tx.orderStatusHistory.create(
     {
@@ -440,14 +429,7 @@ async function applyOrderStatusTransition(
           order.id,
 
         status:
-          targetStatus as
-            | "CONFIRMED"
-            | "IN_PRODUCTION"
-            | "QUALITY_CHECK"
-            | "READY_FOR_PACKING"
-            | "PACKED"
-            | "OUT_FOR_DELIVERY"
-            | "DELIVERED",
+          targetStatus,
 
         note:
           note ??
@@ -458,6 +440,10 @@ async function applyOrderStatusTransition(
       },
     },
   );
+
+  if (targetStatus === "SHIPPED") {
+    await tx.shipment.upsert({ where: { orderId: order.id }, create: { orderId: order.id, status: "IN_TRANSIT" }, update: { status: "IN_TRANSIT" } });
+  }
 
   if (
     targetStatus ===
@@ -995,14 +981,19 @@ export async function getAdminOrderDetail(
     statusHistory:
       order.statusHistory,
 
-    media:
-      order.media,
+    media: order.media.map(photo => ({
+      ...photo,
+      url: protectedQcPhotoUrl(order.id,photo,"admin") ?? "",
+    })),
 
     shipment:
       order.shipment,
 
-    payments:
-      order.payments,
+    payments: order.payments.map(payment => ({
+      ...payment,
+      canRequestSandboxRefund: stripeSandboxEnabled() && order.userId === process.env.STRIPE_TEST_CUSTOMER_ID &&
+        payment.provider === "stripe-sandbox" && payment.status === "PAID" && Boolean(payment.providerPaymentId),
+    })),
   };
 }
 
@@ -1069,7 +1060,7 @@ export async function addAdminOrderQcPhotos(
 }
 
 export async function deleteAdminOrderQcPhoto(orderId: string, mediaId: string) {
-  return prisma.$transaction(async (tx) => {
+  const removed = await prisma.$transaction(async (tx) => {
     const updated = await tx.order.updateMany({
       where: { id: orderId, status: "QUALITY_CHECK" },
       data: { qcStatus: "PENDING", qcReviewedAt: null, qcReviewNote: null, qcPhotoFingerprint: null },
@@ -1088,6 +1079,13 @@ export async function deleteAdminOrderQcPhoto(orderId: string, mediaId: string) 
     await tx.orderMedia.delete({ where: { id: photo.id } });
     return photo;
   }, { isolationLevel: "Serializable" });
+  if (removed.publicId?.startsWith(`loop-n-looom/private-order-qc/${orderId}/`)) {
+    // Once removed from DB, the authenticated proxy denies access even if cloud cleanup fails.
+    // Provider cleanup failure must be handled in operations; no secrets are logged.
+    try { await destroyPrivateQcAsset(removed.publicId); }
+    catch { console.error("QC cloud asset cleanup needs administrator attention."); }
+  }
+  return removed;
 }
 
 export async function updateAdminOrderShipment(
@@ -1117,13 +1115,22 @@ export async function updateAdminOrderShipment(
         );
       }
 
+      if (input.status === "IN_TRANSIT") {
+        if (order.status === "PACKED") {
+          await applyOrderStatusTransition(tx, adminId, order, "SHIPPED", "Courier handoff recorded.");
+          order = { ...order, status: "SHIPPED" };
+        } else if (order.status !== "SHIPPED") {
+          throw new AdminOrderError("Only packed orders can be handed to a courier.", 409);
+        }
+      }
+
       if (
         input.status ===
         "OUT_FOR_DELIVERY"
       ) {
         if (
           order.status ===
-          "PACKED"
+          "SHIPPED"
         ) {
           await applyOrderStatusTransition(
             tx,
@@ -1145,7 +1152,7 @@ export async function updateAdminOrderShipment(
             "DELIVERED"
         ) {
           throw new AdminOrderError(
-            "The order must be packed before the shipment can be marked out for delivery.",
+            "The order must be shipped before the shipment can be marked out for delivery.",
             409,
           );
         }

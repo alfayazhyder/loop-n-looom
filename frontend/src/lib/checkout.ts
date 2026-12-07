@@ -47,6 +47,7 @@ export interface Amounts {
 }
 
 export interface CheckoutPreview {
+  sandboxCheckout?: boolean;
   cartId: string;
   customer: { name: string; email: string; phone: string };
   shippingAddress: ShippingAddress;
@@ -63,7 +64,8 @@ export interface CheckoutPreview {
     subtotal: number;
   }>;
   paymentMethods: PaymentMethod[];
-  estimatedDeliveryAt: string;
+  estimatedDeliveryAt: string | null;
+  quotedFees?: { delivery: number | null; giftWrap: number | null; tax: number | null; vatMode?: "pending" | "not_registered" | "uniform_inclusive" };
   summary: Amounts;
 }
 
@@ -78,6 +80,7 @@ export interface OrderItem {
 }
 
 export interface PaymentSummary {
+  paidAt?: string | null;
   id: string;
   method: PaymentMethod;
   status: string;
@@ -138,7 +141,7 @@ export interface OrderDetail extends Omit<OrderListItem, "latestPayment"> {
   payments: PaymentSummary[];
   tracking: Timeline;
   media: OrderMedia[];
-  qcReview: { status: "PENDING" | "APPROVED" | "CHANGES_REQUESTED"; reviewedAt: string | null; note: string | null };
+  qcReview: { photoFingerprint: string | null; status: "PENDING" | "APPROVED" | "CHANGES_REQUESTED"; reviewedAt: string | null; note: string | null };
   couponCode: string | null;
   giftWrapSelected: boolean;
   giftMessage: string | null;
@@ -169,13 +172,13 @@ export const emirates: Array<{ value: Emirate; label: string }> = [
 ];
 
 export const orderStatuses = [
-  "PENDING_PAYMENT", "PAID", "CONFIRMED", "IN_PRODUCTION",
-  "QUALITY_CHECK", "READY_FOR_PACKING", "PACKED",
+  "PENDING_PAYMENT", "PAID", "CONFIRMED", "MATERIALS_PREPARED", "IN_PRODUCTION",
+  "QUALITY_CHECK", "READY_FOR_PACKING", "PACKED", "SHIPPED",
   "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED", "REFUNDED",
 ] as const;
 
 export const label = (value: string): string =>
-  value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+  value === "IN_PRODUCTION" ? "Crocheting started" : value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export function money(value: number | string | null | undefined): string {
   const amount = Number(value ?? 0);
@@ -199,4 +202,12 @@ export function safeExternalUrl(value: string | null | undefined): string | null
   } catch {
     return null;
   }
+}
+
+export async function openSandboxPayment(paymentId: string) {
+  const { authenticatedRequest } = await import("./session");
+  const { url } = await authenticatedRequest<{ url: string }>(
+    "/api/staging/stripe/payments/" + encodeURIComponent(paymentId) + "/session", { method: "POST" });
+  if (new URL(url).origin !== "https://checkout.stripe.com") throw new Error("Unexpected checkout address.");
+  window.location.assign(url);
 }

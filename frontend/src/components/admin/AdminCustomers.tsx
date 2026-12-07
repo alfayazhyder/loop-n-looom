@@ -15,7 +15,6 @@ export default function AdminCustomers({ customerId }: { customerId?: string }) 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
-  const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
@@ -42,7 +41,7 @@ export default function AdminCustomers({ customerId }: { customerId?: string }) 
     return () => { live = false; };
     // auth.guard is stable in intent; authorization is rechecked by every protected API call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auth.gate, customerId, page, status, search, revision]);
+  }, [auth.gate, customerId, page, status, search]);
 
   async function changeStatus(next: CustomerStatus) {
     if (!detail || busy || detail.status === next) return;

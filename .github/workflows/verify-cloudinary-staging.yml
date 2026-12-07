@@ -1,0 +1,31 @@
+name: Verify Cloudinary staging
+on:
+  workflow_dispatch:
+    inputs:
+      staging_cloud_name:
+        description: Dedicated staging cloud name to confirm
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Verify private synthetic asset and cleanup
+        env:
+          EXPECTED_CLOUD: ${{ inputs.staging_cloud_name }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+        run: node --import tsx scripts/verify-cloudinary-stage.ts "$EXPECTED_CLOUD"

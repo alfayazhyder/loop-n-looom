@@ -1,3 +1,4 @@
+import { gatewayRouter } from "./paymentGateway.routes";
 import { rateLimit } from "express-rate-limit";
 import {
   listCouponsAdmin,
@@ -23,7 +24,6 @@ import { Router } from "express";
 
 import { checkAdminAccess } from "../controllers/adminAccess.controller";
 import {
-  addOrderQcPhotosAdmin,
   deleteOrderQcPhotoAdmin,
   getOrderAdmin,
   listOrdersAdmin,
@@ -62,6 +62,7 @@ import {
 } from "../controllers/adminVariant.controller";
 import adminProductExtrasRouter from "./adminProductExtras.routes";
 import adminNotificationsRouter from "./adminNotifications.routes";
+import {adminPrivateQcMediaRouter} from "./privateQcMedia.routes";
 import { requireAdmin } from "../middleware/admin.middleware";
 import { requireAuth } from "../middleware/auth.middleware";
 
@@ -93,8 +94,10 @@ adminRouter.use(
   },
 );
 
+adminRouter.use("/payment-gateway", gatewayRouter);
 adminRouter.use(adminProductExtrasRouter);
 adminRouter.use(adminNotificationsRouter);
+adminRouter.use(adminPrivateQcMediaRouter);
 
 adminRouter.get(
   "/access-check",
@@ -227,10 +230,10 @@ adminRouter.patch(
   updateOrderStatusAdmin,
 );
 
-adminRouter.post(
-  "/orders/:orderId/qc-photos",
-  addOrderQcPhotosAdmin,
-);
+// Retired: arbitrary HTTPS QC links cannot guarantee customer photo privacy.
+adminRouter.post("/orders/:orderId/qc-photos", (_req, res) => {
+  res.status(410).json({message:"External QC photo links are disabled. Use private image upload."});
+});
 
 adminRouter.delete(
   "/orders/:orderId/qc-photos/:mediaId",

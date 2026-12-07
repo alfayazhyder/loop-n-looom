@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
+import RegisterStoreWorker from "@/components/layout/RegisterStoreWorker";
 import "./globals.css";
 
 const inter = Inter({
@@ -32,6 +33,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${inter.variable} ${playfairDisplay.variable}`}>
         {children}
+        <RegisterStoreWorker />
       </body>
     </html>
   );

@@ -47,7 +47,7 @@ export function GateScreen({ gate, error }: { gate: Gate; error: string }) {
     <div className={`${panel} w-full max-w-lg text-center`}><ShieldCheck size={37} className="mx-auto text-[#80695D]" />
       <h1 className="mt-5 font-serif text-3xl">{title}</h1>
       <p role="status" className="mt-5 text-sm leading-7 text-[#6B5A50]">{gate === "checking" ? "Checking your secure session…" : gate === "sign-in" ? "Sign in as an authorized administrator." : gate === "forbidden" ? "You do not have permission to view this workspace." : error}</p>
-      <div className="mt-7 flex justify-center gap-3"><Link href="/admin" className={btn}>Dashboard</Link>{gate === "sign-in" && <Link href="/login" className={mainBtn}>Sign in</Link>}</div>
+      <div className="mt-7 flex justify-center gap-3"><Link href="/admin" className={btn}>Dashboard</Link>{gate === "sign-in" && <Link href="/admin/login" className={mainBtn}>Sign in</Link>}</div>
     </div>
   </main>;
 }

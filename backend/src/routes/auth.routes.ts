@@ -68,6 +68,8 @@ authRouter.post(
   register,
 );
 
+authRouter.post("/admin-login", authRateLimiter, login);
+
 authRouter.post(
   "/login",
   authRateLimiter,
