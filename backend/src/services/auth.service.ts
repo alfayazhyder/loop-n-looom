@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { env } from "../config/env";
+import { canStartSession, passwordOnlyPreview } from "../config/customerAccess";
 import { prisma } from "../lib/prisma";
 import type { LoginInput, RegisterInput } from "../validators/auth";
 import { sendEmailVerificationOtp } from "./email.service";
@@ -75,8 +76,7 @@ async function createSession(
 
 export async function registerUser(input: RegisterInput) {
   // Synthetic identities are restricted to the isolated Render preview.
-  const preview = process.env.APP_STAGE === "staging" &&
-    process.env.PREVIEW_SIGNUP === "true" && env.EMAIL_MODE === "console";
+  const preview = passwordOnlyPreview;
   if (preview && (!/^[a-z0-9_]{3,32}@preview\.invalid$/.test(input.email) || input.phone)) {
     throw new AuthServiceError("Use a test username with 3–32 letters, numbers or underscores. Leave out real contact details.", 400);
   }
@@ -121,7 +121,6 @@ export async function registerUser(input: RegisterInput) {
       lastName: input.lastName,
       phone: input.phone,
       role: "CUSTOMER",
-      ...(preview ? { emailVerifiedAt: new Date() } : {}),
     },
   });
 
@@ -179,7 +178,7 @@ export async function loginUser(
     throw new AuthServiceError("Invalid email or password.", 401);
   }
 
-  if (!user.emailVerifiedAt) {
+  if (!canStartSession(user)) {
     throw new AuthServiceError(
       "Please verify your email before signing in.",
       403,

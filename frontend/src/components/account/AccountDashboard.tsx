@@ -353,10 +353,9 @@ export default function AccountDashboard() {
             </p>
 
             <div className="mt-5 rounded-2xl bg-brand-blush p-4 text-sm">
-              Email:{" "}
-              {user.emailVerified
-                ? "Verified"
-                : "Not verified"}
+              {user.email.endsWith("@preview.invalid")
+                ? "Username: " + user.email.split("@")[0]
+                : user.emailVerified ? "Email verified" : "Signed in with your password"}
             </div>
 
             <button

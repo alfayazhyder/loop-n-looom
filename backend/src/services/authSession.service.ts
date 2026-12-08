@@ -2,6 +2,7 @@
   randomUUID,
 } from "node:crypto";
 
+import { canStartSession } from "../config/customerAccess";
 import { prisma } from "../lib/prisma";
 import { hashToken } from "../utils/tokenHash";
 
@@ -214,8 +215,7 @@ export async function rotateRefreshSession(
   }
 
   if (
-    !session.user
-      .emailVerifiedAt
+    !canStartSession(session.user)
   ) {
     await prisma.refreshSession.deleteMany(
       {

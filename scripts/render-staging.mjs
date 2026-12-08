@@ -36,7 +36,7 @@ try {
 }
 delete env.STAGING_ADMIN_PASSWORD;
 delete env.STAGING_SHOPPER_PASSWORD;
-const previewSignup = env.EMAIL_MODE === "smtp" ? "false" : "true";
+const previewSignup = "true";
 const api = spawn(process.execPath, ["dist/server.js"], {
   cwd: backend, stdio: "inherit",
   env: { ...env, PREVIEW_SIGNUP: previewSignup, NODE_ENV: "production", PORT: "5092", BIND_HOST: "127.0.0.1",

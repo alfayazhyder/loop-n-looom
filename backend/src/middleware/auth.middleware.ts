@@ -8,6 +8,7 @@ import {
   AUTH_COOKIE_NAMES,
 } from "../config/cookies";
 
+import { canStartSession } from "../config/customerAccess";
 import { prisma } from "../lib/prisma";
 import { verifyAccessToken } from "../utils/tokens";
 
@@ -117,7 +118,7 @@ export async function optionalAuth(
       user &&
       user.status ===
         "ACTIVE" &&
-      user.emailVerifiedAt
+      canStartSession(user)
     ) {
       req.user = {
         id:
@@ -206,7 +207,7 @@ export async function requireAuth(
     }
 
     if (
-      !user.emailVerifiedAt
+      !canStartSession(user)
     ) {
       res.status(403).json({
         message:

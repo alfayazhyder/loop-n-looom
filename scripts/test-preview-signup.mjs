@@ -32,3 +32,14 @@ assert.equal(profile.status,200);
 assert.equal((await profile.json()).user.email,email);
 assert.equal((await fetch(url+"/backend/api/admin/payment-gateway",{headers:{cookie}})).status,403);
 console.log("PASS synthetic signup, duplicate and input checks, login, profile and admin isolation");
+
+assert.equal(result.user.emailVerified, false);
+const refreshed = await fetch(url + "/backend/api/auth/refresh", {
+  method: "POST", headers: {cookie, Origin: "https://example.invalid"},
+});
+assert.equal(refreshed.status,200);
+assert.equal((await post("login",{email,password:"wrong"})).status,401);
+const signin = await (await fetch(url + "/login")).text();
+assert.doesNotMatch(signin,/Need to verify your email/);
+assert.match(signin,/Show password/);
+console.log("PASS password-only customer access, session renewal and wrong password denial");

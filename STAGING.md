@@ -62,6 +62,10 @@ Stripe sandbox credentials were absent from Render's settings at deployment. No 
 
 ### 8 December · Customer registration
 
-Reproduced a failure after user insertion when the production-mode staging server attempted console email delivery. Without SMTP, the Render staging launcher now accepts test usernames only. They map to synthetic addresses under preview.invalid. No real inbox is verified, existing accounts are untouched and there is no email recovery for synthetic users. Use a unique test password. Configuring SMTP switches the launcher back to normal email verification. Production registration without a mail provider returns 503 before insertion.
+Reproduced a failure after user insertion when the production-mode staging server attempted console email delivery. Without SMTP, the Render staging launcher now accepts test usernames only. They map to synthetic addresses under preview.invalid. No real inbox is verified, existing accounts are untouched and there is no email recovery for synthetic users. Use a unique test password. The preview launcher keeps username signup independent of email settings. Production registration without a mail provider returns 503 before insertion.
 
 Local disposable PostgreSQL rehearsal passed scripts/test-preview-signup.mjs including customer registration, duplicate prevention, role injection rejection, login, profile and admin isolation. Both builds and lint passed.
+
+### 8 December · Password-only customer sign-in
+
+Render staging now accepts active customers with the original password, including previous email registrations whose verification mail failed. Test users can sign in with their username. New accounts sign in automatically. Email ownership is not inferred from password authentication. Admin verification remains required. Local isolated tests passed for previous unverified customer (200), unverified administrator (403), incorrect password (401), profile, session renewal and payment settings denial. Builds and ESLint passed.

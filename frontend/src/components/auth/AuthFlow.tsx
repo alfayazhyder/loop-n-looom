@@ -128,6 +128,9 @@ export default function AuthFlow({
     title: "Create a test account",
     description: "Choose a username and a new test password. No email or phone is needed. Use only test data.",
     button: "Create test account",
+  } : preview && mode === "login" ? {
+    ...details.login,
+    description: "Use your username, or the email you used before username signup. No verification code is needed.",
   } : admin ? {
     eyebrow: "Private studio",
     title: "Administrator sign in",
@@ -135,6 +138,7 @@ export default function AuthFlow({
     button: "Sign in to the studio",
   } : details[mode];
 
+  const [visible, setVisible] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -204,8 +208,7 @@ export default function AuthFlow({
             },
           );
 
-          router.push(admin ? "/admin" : "/account");
-          router.refresh();
+          window.location.replace(admin ? "/admin" : "/account");
           break;
         }
 
@@ -237,7 +240,12 @@ export default function AuthFlow({
           );
 
           if (testSignup && result.verificationRequired === false) {
-            router.replace("/login?created=1&email=" + encodeURIComponent(identifier));
+            try {
+              await apiJson("/api/auth/login", "POST", { email: cleanEmail, password });
+              window.location.replace("/account");
+            } catch {
+              router.replace("/login?created=1&email=" + encodeURIComponent(identifier));
+            }
             break;
           }
           router.push(
@@ -306,7 +314,9 @@ export default function AuthFlow({
       }
     } catch (caught) {
       setError(
-        caught instanceof Error
+        preview && mode === "login" && caught instanceof Error && caught.message === "Invalid email or password."
+          ? "Incorrect username, email or password. Use the original login for this staging site. Local preview accounts are separate."
+          : caught instanceof Error
           ? caught.message
           : "Unable to complete your request.",
       );
@@ -336,7 +346,9 @@ export default function AuthFlow({
       );
     } catch (caught) {
       setError(
-        caught instanceof Error
+        preview && mode === "login" && caught instanceof Error && caught.message === "Invalid email or password."
+          ? "Incorrect username, email or password. Use the original login for this staging site. Local preview accounts are separate."
+          : caught instanceof Error
           ? caught.message
           : "Could not resend the code.",
       );
@@ -442,7 +454,7 @@ export default function AuthFlow({
               )}
 
               <InputField
-                label={testSignup ? "Test username (3–32 letters, numbers or underscores)" : preview ? "Test username or email address" : "Email address"}
+                label={testSignup ? "Test username (3–32 letters, numbers or underscores)" : preview ? "Username or email address" : "Email address"}
                 value={email}
                 onChange={setEmail}
                 type={preview ? "text" : "email"}
@@ -482,7 +494,7 @@ export default function AuthFlow({
                   }
                   value={password}
                   onChange={setPassword}
-                  type="password"
+                  type={visible ? "text" : "password"}
                   autoComplete={
                     mode === "login"
                       ? "current-password"
@@ -498,10 +510,17 @@ export default function AuthFlow({
                   label="Confirm password"
                   value={confirmPassword}
                   onChange={setConfirmPassword}
-                  type="password"
+                  type={visible ? "text" : "password"}
                   autoComplete="new-password"
                   minLength={8}
                 />
+              )}
+
+              {showPassword && (
+                <button type="button" aria-pressed={visible} onClick={() => setVisible(v => !v)}
+                  className="text-sm font-medium text-brand-cocoa underline">
+                  {visible ? "Hide password" : "Show password"}
+                </button>
               )}
 
               {error && (
@@ -544,12 +563,12 @@ export default function AuthFlow({
             )}
             {mode === "login" && !admin && (
               <div className="mt-6 space-y-4 text-center text-sm">
-                <Link
+                {!preview && <Link
                   href="/forgot-password"
                   className="block underline-offset-4 hover:underline"
                 >
                   Forgot your password?
-                </Link>
+                </Link>}
 
                 <p className="text-[#6B5A50]">
                   New to LOOP_N_LOOOM?{" "}
@@ -561,12 +580,12 @@ export default function AuthFlow({
                   </Link>
                 </p>
 
-                <Link
+                {!preview && <Link
                   href="/verify-email"
                   className="block text-xs underline-offset-4 hover:underline"
                 >
                   Need to verify your email?
-                </Link>
+                </Link>}
               </div>
             )}
 
