@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   title: "Sign In",
 };
 
+export const dynamic = "force-dynamic";
+
 export default function Page() {
-  return <AuthFlow mode="login" />;
+  return <AuthFlow preview={process.env.PREVIEW_SIGNUP === "true"} mode="login" />;
 }

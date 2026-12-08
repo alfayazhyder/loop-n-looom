@@ -59,3 +59,9 @@ Render applied all eight migrations. At https://loop-n-looom-staging.onrender.co
 Render deployment dep-dcbd283m8hqs73f5on7g for 2026d94e80d176f662fe7f217926e5a9652b721f succeeded and was marked Live. The build reported zero vulnerabilities in both npm installs. Render found eight migrations with none pending and started Next.js 16.5.1 and Express. After a cold start, the public readiness endpoint returned OK, the storefront rendered, /login and /admin/login showed their respective forms, and /admin/payments required administrator sign-in. The hosted check was signed out. Role-specific authenticated checks ran against isolated local PostgreSQL.
 
 Stripe sandbox credentials were absent from Render's settings at deployment. No live payments, bank onboarding, new customer messages or real refunds were performed. The payment page verifies a Stripe merchant ID against the configured test key. Bank payout details must be managed through Stripe. Do not collect banking credentials in the shop.
+
+### 8 December · Customer registration
+
+Reproduced a failure after user insertion when the production-mode staging server attempted console email delivery. Without SMTP, the Render staging launcher now accepts test usernames only. They map to synthetic addresses under preview.invalid. No real inbox is verified, existing accounts are untouched and there is no email recovery for synthetic users. Use a unique test password. Configuring SMTP switches the launcher back to normal email verification. Production registration without a mail provider returns 503 before insertion.
+
+Local disposable PostgreSQL rehearsal passed scripts/test-preview-signup.mjs including customer registration, duplicate prevention, role injection rejection, login, profile and admin isolation. Both builds and lint passed.

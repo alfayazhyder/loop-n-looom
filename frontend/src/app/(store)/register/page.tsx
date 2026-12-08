@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   title: "Create Account",
 };
 
+export const dynamic = "force-dynamic";
+
 export default function Page() {
-  return <AuthFlow mode="register" />;
+  return <AuthFlow preview={process.env.PREVIEW_SIGNUP === "true"} mode="register" />;
 }

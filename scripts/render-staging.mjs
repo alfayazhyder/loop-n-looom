@@ -36,14 +36,15 @@ try {
 }
 delete env.STAGING_ADMIN_PASSWORD;
 delete env.STAGING_SHOPPER_PASSWORD;
+const previewSignup = env.EMAIL_MODE === "smtp" ? "false" : "true";
 const api = spawn(process.execPath, ["dist/server.js"], {
   cwd: backend, stdio: "inherit",
-  env: { ...env, NODE_ENV: "production", PORT: "5092", BIND_HOST: "127.0.0.1",
+  env: { ...env, PREVIEW_SIGNUP: previewSignup, NODE_ENV: "production", PORT: "5092", BIND_HOST: "127.0.0.1",
     FRONTEND_URL: new URL(env.RENDER_EXTERNAL_URL).origin, STRIPE_TEST_CUSTOMER_ID: shopper },
 });
 const web = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", env.PORT || "10000"], {
   cwd: frontend, stdio: "inherit",
-  env: { PATH: env.PATH, NODE_ENV: "production", BACKEND_INTERNAL_URL: env.BACKEND_INTERNAL_URL },
+  env: { PATH: env.PATH, PREVIEW_SIGNUP: previewSignup, NODE_ENV: "production", BACKEND_INTERNAL_URL: env.BACKEND_INTERNAL_URL },
 });
 let stopping = false;
 function stop(code) {

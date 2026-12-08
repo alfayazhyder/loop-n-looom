@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { env } from "../config/env";
 import { prisma } from "../lib/prisma";
 import type { LoginInput, RegisterInput } from "../validators/auth";
 import { sendEmailVerificationOtp } from "./email.service";
@@ -73,6 +74,15 @@ async function createSession(
 }
 
 export async function registerUser(input: RegisterInput) {
+  // Synthetic identities are restricted to the isolated Render preview.
+  const preview = process.env.APP_STAGE === "staging" &&
+    process.env.PREVIEW_SIGNUP === "true" && env.EMAIL_MODE === "console";
+  if (preview && (!/^[a-z0-9_]{3,32}@preview\.invalid$/.test(input.email) || input.phone)) {
+    throw new AuthServiceError("Use a test username with 3–32 letters, numbers or underscores. Leave out real contact details.", 400);
+  }
+  if (!preview && env.NODE_ENV === "production" && env.EMAIL_MODE !== "smtp") {
+    throw new AuthServiceError("Email verification is temporarily unavailable. Please try again later.", 503);
+  }
   const existingUser = await prisma.user.findUnique({
     where: {
       email: input.email,
@@ -81,7 +91,7 @@ export async function registerUser(input: RegisterInput) {
 
   if (existingUser) {
     throw new AuthServiceError(
-      "An account with this email already exists.",
+      preview ? "That test username is taken. Sign in or choose another." : "An account with this email already exists.",
       409,
     );
   }
@@ -110,8 +120,14 @@ export async function registerUser(input: RegisterInput) {
       firstName: input.firstName,
       lastName: input.lastName,
       phone: input.phone,
+      role: "CUSTOMER",
+      ...(preview ? { emailVerifiedAt: new Date() } : {}),
     },
   });
+
+  if (preview) {
+    return { user: toPublicUser(user), verificationRequired: false, message: "Test account created." };
+  }
 
   const verificationCode = await createEmailVerificationCode(
     user.id,

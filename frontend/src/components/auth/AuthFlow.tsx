@@ -28,6 +28,7 @@ type AuthMode =
 interface Props {
   mode: AuthMode;
   admin?: boolean;
+  preview?: boolean;
 }
 
 const details: Record<
@@ -118,9 +119,16 @@ function InputField({
 export default function AuthFlow({
   mode,
   admin = false,
+  preview = false,
 }: Props) {
   const router = useRouter();
-  const content = admin ? {
+  const testSignup = preview && mode === "register";
+  const content = testSignup ? {
+    eyebrow: "Staging shop",
+    title: "Create a test account",
+    description: "Choose a username and a new test password. No email or phone is needed. Use only test data.",
+    button: "Create test account",
+  } : admin ? {
     eyebrow: "Private studio",
     title: "Administrator sign in",
     description: "Manage your catalogue, orders and payment settings.",
@@ -152,6 +160,10 @@ export default function AuthFlow({
         setEmail(providedEmail);
       }
 
+      if (preview && params.has("created")) {
+        setMessage("Test account created. Sign in with your username and password.");
+      }
+
       if (params.has("verified")) {
         setMessage(
           "Your email is verified. You can now sign in.",
@@ -166,7 +178,7 @@ export default function AuthFlow({
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [preview]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -178,8 +190,8 @@ export default function AuthFlow({
     setMessage("");
 
     try {
-      const cleanEmail =
-        email.trim().toLowerCase();
+      const identifier = email.trim().toLowerCase();
+      const cleanEmail = preview && !identifier.includes("@") ? identifier + "@preview.invalid" : identifier;
 
       switch (mode) {
         case "login": {
@@ -204,20 +216,30 @@ export default function AuthFlow({
             );
           }
 
-          await apiJson(
+          if (testSignup && !/^[a-z0-9_]{3,32}$/.test(identifier)) {
+            throw new Error("Choose 3–32 letters, numbers or underscores for your username.");
+          }
+          if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password) || password.length > 128) {
+            throw new Error("Use 8–128 characters including uppercase, lowercase and a number.");
+          }
+          const result = await apiJson<{ verificationRequired: boolean }>(
             "/api/auth/register",
             "POST",
             {
               email: cleanEmail,
               password,
-              firstName: firstName.trim(),
-              lastName: lastName.trim(),
+              firstName: testSignup ? "Test" : firstName.trim(),
+              lastName: testSignup ? "Shopper" : lastName.trim(),
               ...(phone.trim()
                 ? { phone: phone.trim() }
                 : {}),
             },
           );
 
+          if (testSignup && result.verificationRequired === false) {
+            router.replace("/login?created=1&email=" + encodeURIComponent(identifier));
+            break;
+          }
           router.push(
             `/verify-email?email=${encodeURIComponent(cleanEmail)}`,
           );
@@ -323,7 +345,7 @@ export default function AuthFlow({
     }
   }
 
-  const showNames = mode === "register";
+  const showNames = mode === "register" && !testSignup;
   const showPassword =
     mode === "login" ||
     mode === "register" ||
@@ -420,11 +442,11 @@ export default function AuthFlow({
               )}
 
               <InputField
-                label="Email address"
+                label={testSignup ? "Test username (3–32 letters, numbers or underscores)" : preview ? "Test username or email address" : "Email address"}
                 value={email}
                 onChange={setEmail}
-                type="email"
-                autoComplete="email"
+                type={preview ? "text" : "email"}
+                autoComplete={preview ? "username" : "email"}
               />
 
               {showNames && (
@@ -450,6 +472,7 @@ export default function AuthFlow({
                 />
               )}
 
+              {mode === "register" && <p className="text-sm text-[#6B5A50]">Use 8–128 characters with uppercase and lowercase letters and a number.</p>}
               {showPassword && (
                 <InputField
                   label={
