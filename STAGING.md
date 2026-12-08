@@ -53,3 +53,9 @@ Keep delivery rates per emirate, cutoffs, weekend and holiday service, wrapping 
 ### Hosted evidence
 
 Render applied all eight migrations. At https://loop-n-looom-staging.onrender.com/ the shop rendered, /backend/health/ready returned OK, both sign-in pages showed distinct forms, and /admin/payments required administrator sign-in in a signed-out browser. Hosted authenticated transactions remain unverified. The initial Render install flagged 12 dependency findings in each package. Updated lockfiles, Next.js 16.5.1, React 19.2.9 and an Effect 3.22.6 override for Prisma config reduced both local npm audit reports to zero. Both builds, ESLint, four unit tests and simulated provider integration checks passed again.
+
+### 8 December 2026 · Render retest
+
+Render deployment dep-dcbd283m8hqs73f5on7g for 2026d94e80d176f662fe7f217926e5a9652b721f succeeded and was marked Live. The build reported zero vulnerabilities in both npm installs. Render found eight migrations with none pending and started Next.js 16.5.1 and Express. After a cold start, the public readiness endpoint returned OK, the storefront rendered, /login and /admin/login showed their respective forms, and /admin/payments required administrator sign-in. The hosted check was signed out. Role-specific authenticated checks ran against isolated local PostgreSQL.
+
+Stripe sandbox credentials were absent from Render's settings at deployment. No live payments, bank onboarding, new customer messages or real refunds were performed. The payment page verifies a Stripe merchant ID against the configured test key. Bank payout details must be managed through Stripe. Do not collect banking credentials in the shop.
